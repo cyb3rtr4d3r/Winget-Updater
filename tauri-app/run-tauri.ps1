@@ -5,8 +5,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if ((Test-Path $cargoBin) -and ($env:PATH -notlike "*$cargoBin*")) {
+    $env:PATH = "$cargoBin;$env:PATH"
+}
+
 $sourceDir = $PSScriptRoot
-$workDir = Join-Path $env:LOCALAPPDATA "Winget-Updater-Build\tauri-work"
+$buildRoot = Join-Path $env:LOCALAPPDATA "Winget-Updater-Build"
+$workDir = Join-Path $buildRoot "tauri-work"
+$env:CARGO_TARGET_DIR = Join-Path $buildRoot "tauri-target"
 New-Item -ItemType Directory -Force -Path $workDir | Out-Null
 
 # Sync only source files to local NTFS disk (keeps node_modules and target off Google Drive)

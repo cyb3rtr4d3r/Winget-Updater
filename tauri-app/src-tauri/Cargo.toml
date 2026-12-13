@@ -1,6 +1,6 @@
 [package]
 name = "winget-updater-tauri"
-version = "0.1.0"
+version = "0.2.0"
 description = "Moderní desktopová aplikace pro správu aktualizací přes winget (Tauri v2)"
 authors = ["Cyb3rTr4d3r"]
 edition = "2021"

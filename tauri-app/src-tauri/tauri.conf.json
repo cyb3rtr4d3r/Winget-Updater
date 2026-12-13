@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Winget-Updater",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.cyb3rtr4d3r.winget-updater",
   "build": {
     "beforeDevCommand": "npm run dev",

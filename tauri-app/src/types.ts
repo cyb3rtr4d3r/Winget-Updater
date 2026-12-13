@@ -6,6 +6,9 @@ export type PackageStatus =
   | "failed"
   | "cancelled";
 
+export type SortColumn = "Name" | "Source" | "Status";
+export type ThemePreference = "System" | "Dark" | "Light";
+
 export interface WingetPackage {
   name: string;
   id: string;
@@ -30,4 +33,18 @@ export interface PackageUpgradeResult {
   success: boolean;
   exitCode: number;
   errorMessage: string | null;
+}
+
+export interface AppSettings {
+  useSilent: boolean;
+  acceptPackageAgreements: boolean;
+  includeUnknown: boolean;
+  themePreference: ThemePreference;
+  windowWidth: number | null;
+  windowHeight: number | null;
+  windowLeft: number | null;
+  windowTop: number | null;
+  isWindowMaximized: boolean;
+  sortColumn: SortColumn;
+  sortDescending: boolean;
 }

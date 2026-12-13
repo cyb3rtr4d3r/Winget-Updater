@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,9 +20,12 @@ import {
   Trash2,
 } from "lucide-react";
 import type {
+  AppSettings,
   PackageRow,
   PackageStatus,
   PackageUpgradeResult,
+  SortColumn,
+  ThemePreference,
   UpgradeOptions,
   WingetPackage,
 } from "./types";
@@ -34,18 +39,36 @@ const STATUS_LABELS: Record<PackageStatus, string> = {
   cancelled: "Zrušeno",
 };
 
+const STATUS_ORDER: Record<PackageStatus, number> = {
+  running: 0,
+  failed: 1,
+  queued: 2,
+  pending: 3,
+  cancelled: 4,
+  succeeded: 5,
+};
+
+function resolveTheme(pref: ThemePreference): "dark" | "light" {
+  if (pref === "Dark") return "dark";
+  if (pref === "Light") return "light";
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 export default function App() {
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
-  );
-  const [packages, setPackages] = useState<PackageRow[]>([]);
-  const [search, setSearch] = useState("");
+  const [appVersion, setAppVersion] = useState("0.2.0");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  const [themePref, setThemePref] = useState<ThemePreference>("System");
+  const [sortColumn, setSortColumn] = useState<SortColumn>("Name");
+  const [sortDescending, setSortDescending] = useState(false);
   const [options, setOptions] = useState<UpgradeOptions>({
     silent: true,
     acceptPackageAgreements: true,
     includeUnknown: false,
   });
 
+  const [packages, setPackages] = useState<PackageRow[]>([]);
+  const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -59,10 +82,18 @@ export default function App() {
     cancelled: number;
   } | null>(null);
 
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    pkg: PackageRow;
+  } | null>(null);
+
   const [logExpanded, setLogExpanded] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const logRef = useRef<HTMLPreElement | null>(null);
   const cancelRequestedRef = useRef(false);
+
+  const effectiveTheme = resolveTheme(themePref);
 
   const appendLog = useCallback((line: string) => {
     const now = new Date();
@@ -70,9 +101,57 @@ export default function App() {
     setLogs((prev) => [...prev, `[${ts}] ${line}`]);
   }, []);
 
+  // Load persisted portable settings & app version on mount
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    void (async () => {
+      try {
+        const [saved, ver] = await Promise.all([
+          invoke<AppSettings>("load_settings"),
+          invoke<string>("get_app_version"),
+        ]);
+        setAppVersion(ver);
+        setOptions({
+          silent: saved.useSilent,
+          acceptPackageAgreements: saved.acceptPackageAgreements,
+          includeUnknown: saved.includeUnknown,
+        });
+        setThemePref(saved.themePreference ?? "System");
+        setSortColumn(
+          saved.sortColumn === "Source" || saved.sortColumn === "Status"
+            ? saved.sortColumn
+            : "Name"
+        );
+        setSortDescending(Boolean(saved.sortDescending));
+      } catch {
+        // Fallback to defaults if running outside Tauri
+      } finally {
+        setSettingsLoaded(true);
+      }
+    })();
+  }, []);
+
+  // Persist portable settings whenever preferences change
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const payload: AppSettings = {
+      useSilent: options.silent,
+      acceptPackageAgreements: options.acceptPackageAgreements,
+      includeUnknown: options.includeUnknown,
+      themePreference: themePref,
+      windowWidth: null,
+      windowHeight: null,
+      windowLeft: null,
+      windowTop: null,
+      isWindowMaximized: false,
+      sortColumn,
+      sortDescending,
+    };
+    void invoke("save_settings", { newSettings: payload }).catch(() => {});
+  }, [settingsLoaded, options, themePref, sortColumn, sortDescending]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = effectiveTheme;
+  }, [effectiveTheme]);
 
   useEffect(() => {
     if (logRef.current) {
@@ -88,6 +167,21 @@ export default function App() {
       void unlistenPromise.then((unlisten) => unlisten());
     };
   }, [appendLog]);
+
+  // Close context menu on click or Escape
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
 
   const loadUpgrades = useCallback(
     async (includeUnknown: boolean) => {
@@ -131,19 +225,37 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!settingsLoaded) return;
     void loadUpgrades(options.includeUnknown);
-  }, [loadUpgrades, options.includeUnknown]);
+  }, [settingsLoaded, loadUpgrades, options.includeUnknown]);
 
-  const filteredPackages = useMemo(() => {
+  const filteredAndSortedPackages = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return packages;
-    return packages.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.id.toLowerCase().includes(q) ||
-        p.source.toLowerCase().includes(q)
-    );
-  }, [packages, search]);
+    const filtered = q
+      ? packages.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.id.toLowerCase().includes(q) ||
+            p.source.toLowerCase().includes(q)
+        )
+      : [...packages];
+
+    const dir = sortDescending ? -1 : 1;
+    filtered.sort((a, b) => {
+      let cmp = 0;
+      if (sortColumn === "Source") {
+        cmp = (a.source || "winget").localeCompare(b.source || "winget", "cs");
+      } else if (sortColumn === "Status") {
+        cmp = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+      }
+      if (cmp === 0) {
+        cmp = a.name.localeCompare(b.name, "cs", { sensitivity: "base" });
+      }
+      return cmp * dir;
+    });
+
+    return filtered;
+  }, [packages, search, sortColumn, sortDescending]);
 
   const selectedCount = useMemo(
     () => packages.filter((p) => p.selected).length,
@@ -151,6 +263,20 @@ export default function App() {
   );
 
   const isBusy = isLoading || isUpdating;
+
+  const handleSort = (col: SortColumn) => {
+    if (sortColumn === col) {
+      setSortDescending((d) => !d);
+    } else {
+      setSortColumn(col);
+      setSortDescending(false);
+    }
+  };
+
+  const renderSortIcon = (col: SortColumn) => {
+    if (sortColumn !== col) return null;
+    return sortDescending ? <ArrowDown size={13} /> : <ArrowUp size={13} />;
+  };
 
   const toggleSelect = (id: string) => {
     if (isBusy) return;
@@ -296,6 +422,10 @@ export default function App() {
     void runBatch(packages.filter((p) => p.selected));
   };
 
+  const handleUpgradeSingle = (pkg: PackageRow) => {
+    void runBatch([pkg]);
+  };
+
   const handleRetryFailed = () => {
     void runBatch(packages.filter((p) => p.status === "failed"));
   };
@@ -309,6 +439,11 @@ export default function App() {
     } catch {
       // Ignore if already exited
     }
+  };
+
+  const copyText = (text: string, label: string) => {
+    void navigator.clipboard.writeText(text);
+    setStatusMessage(`${label} zkopírováno do schránky.`);
   };
 
   const upgradeButtonText =
@@ -328,7 +463,10 @@ export default function App() {
             <RefreshCw size={18} />
           </div>
           <div>
-            <h1>Winget-Updater</h1>
+            <div className="title-row">
+              <h1>Winget-Updater</h1>
+              <span className="version-pill">v{appVersion}</span>
+            </div>
             <span className="subtitle">Tauri v2 • Rust + React</span>
           </div>
           <span className="count-pill">
@@ -376,9 +514,11 @@ export default function App() {
           <button
             className="btn btn-icon"
             title="Přepnout světlý / tmavý motiv"
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            onClick={() =>
+              setThemePref(effectiveTheme === "dark" ? "Light" : "Dark")
+            }
           >
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            {effectiveTheme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </header>
@@ -488,10 +628,20 @@ export default function App() {
       <main className="card table-card">
         <div className="table-head">
           <span />
-          <span>Balíček</span>
+          <button className="sort-header" onClick={() => handleSort("Name")}>
+            Balíček {renderSortIcon("Name")}
+          </button>
           <span>Verze (aktuální → nová)</span>
-          <span>Zdroj</span>
-          <span className="align-right">Stav</span>
+          <button className="sort-header" onClick={() => handleSort("Source")}>
+            Zdroj {renderSortIcon("Source")}
+          </button>
+          <button
+            className="sort-header align-right"
+            onClick={() => handleSort("Status")}
+          >
+            Stav {renderSortIcon("Status")}
+          </button>
+          <span className="align-right">Akce</span>
         </div>
 
         <div className="table-body">
@@ -502,8 +652,15 @@ export default function App() {
               <p>Nebyla nalezena žádná dostupná aktualizace přes winget.</p>
             </div>
           ) : (
-            filteredPackages.map((pkg) => (
-              <div className="table-row" key={pkg.id}>
+            filteredAndSortedPackages.map((pkg) => (
+              <div
+                className="table-row"
+                key={pkg.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ x: e.clientX, y: e.clientY, pkg });
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={pkg.selected}
@@ -538,11 +695,60 @@ export default function App() {
                     {STATUS_LABELS[pkg.status]}
                   </span>
                 </div>
+
+                <div className="row-action-cell">
+                  <button
+                    className="btn-row-action"
+                    disabled={isBusy}
+                    title={`Aktualizovat ${pkg.name}`}
+                    onClick={() => handleUpgradeSingle(pkg)}
+                  >
+                    <Download size={14} />
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
       </main>
+
+      {contextMenu && (
+        <div
+          className="context-menu"
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            className="context-menu-item"
+            disabled={isBusy}
+            onClick={() => {
+              const target = contextMenu.pkg;
+              setContextMenu(null);
+              handleUpgradeSingle(target);
+            }}
+          >
+            <Download size={14} /> Aktualizovat tento balíček
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              copyText(contextMenu.pkg.id, "ID balíčku");
+              setContextMenu(null);
+            }}
+          >
+            <Copy size={14} /> Kopírovat ID balíčku
+          </button>
+          <button
+            className="context-menu-item"
+            onClick={() => {
+              copyText(contextMenu.pkg.name, "Název balíčku");
+              setContextMenu(null);
+            }}
+          >
+            <Copy size={14} /> Kopírovat název balíčku
+          </button>
+        </div>
+      )}
 
       <footer className="card log-card">
         <div
@@ -564,7 +770,7 @@ export default function App() {
           >
             <button
               className="btn-link"
-              onClick={() => void navigator.clipboard.writeText(logs.join("\n"))}
+              onClick={() => copyText(logs.join("\n"), "Log")}
             >
               <Copy size={13} /> Kopírovat
             </button>
