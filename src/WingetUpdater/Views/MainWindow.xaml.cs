@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using WingetUpdater.Models;
 using WingetUpdater.Services;
 using WingetUpdater.ViewModels;
@@ -19,13 +20,23 @@ public partial class MainWindow : FluentWindow
 
         SystemThemeWatcher.Watch(this);
 
-        _viewModel = new MainViewModel(new WingetService(), new SettingsService());
+        _viewModel = new MainViewModel(new WingetService(), new SettingsService(), auditLogService: new AuditLogService());
         DataContext = _viewModel;
 
         RestoreWindowPlacement(_viewModel.CurrentSettings);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _viewModel.ShowHistory)
+        {
+            _viewModel.CloseHistoryCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

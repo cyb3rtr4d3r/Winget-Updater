@@ -100,6 +100,16 @@
                         </ui:TextBox.Icon>
                     </ui:TextBox>
 
+                    <ui:Button Command="{Binding OpenHistoryCommand}"
+                               ToolTip="Zobrazit historii aktualizací a audit log"
+                               Margin="0,0,10,0"
+                               Padding="12,8">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="History24" FontSize="16" Margin="0,0,6,0" />
+                            <TextBlock Text="Historie" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
+
                     <ui:Button Command="{Binding RefreshCommand}"
                                IsEnabled="{Binding CanInteractWithList}"
                                ToolTip="Znovu načíst seznam aktualizací z winget"
@@ -629,6 +639,303 @@
                          HorizontalScrollBarVisibility="Disabled"
                          TextChanged="LogTextBox_TextChanged" />
             </Expander>
+        </Grid>
+
+        <!-- History / Audit Log Overlay -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding ShowHistory, Converter={StaticResource BoolToVis}}"
+              Background="#80000000"
+              Panel.ZIndex="100">
+            <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="28,12,28,20"
+                    Padding="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- History Header -->
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="History24" FontSize="22" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Historie aktualizací"
+                                       FontSize="19"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10,2"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock VerticalAlignment="Center"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                    <Run Text="{Binding HistoryTotalCount, Mode=OneWay}" />
+                                    <Run Text=" záznamů" />
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Command="{Binding RefreshHistoryCommand}"
+                                       ToolTip="Znovu načíst audit-log.jsonl"
+                                       Margin="0,0,8,0"
+                                       Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowClockwise20" FontSize="15" Margin="0,0,6,0" />
+                                    <TextBlock Text="Obnovit" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
+
+                            <ui:Button Command="{Binding OpenAuditLogFileCommand}"
+                                       ToolTip="Otevřít soubor audit-log.jsonl ve výchozí aplikaci"
+                                       Margin="0,0,8,0"
+                                       Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="DocumentText20" FontSize="15" Margin="0,0,6,0" />
+                                    <TextBlock Text="Otevřít soubor logu" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
+
+                            <ui:Button Command="{Binding CloseHistoryCommand}"
+                                       Appearance="Secondary"
+                                       ToolTip="Zavřít historii (Esc)"
+                                       Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Dismiss20" FontSize="15" Margin="0,0,6,0" />
+                                    <TextBlock Text="Zavřít" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- History Filters -->
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ui:TextBox Grid.Column="0"
+                                    PlaceholderText="Filtrovat podle názvu balíčku, ID, akce, varianty nebo chyby…"
+                                    Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}"
+                                    ClearButtonEnabled="True"
+                                    Margin="0,0,10,0">
+                            <ui:TextBox.Icon>
+                                <ui:SymbolIcon Symbol="Search24" />
+                            </ui:TextBox.Icon>
+                        </ui:TextBox>
+
+                        <ComboBox Grid.Column="1"
+                                  Width="165"
+                                  SelectedValue="{Binding HistoryStatusFilter}"
+                                  SelectedValuePath="Tag"
+                                  VerticalAlignment="Center">
+                            <ComboBoxItem Content="Všechny stavy" Tag="all" />
+                            <ComboBoxItem Content="Úspěšné" Tag="succeeded" />
+                            <ComboBoxItem Content="Neúspěšné" Tag="failed" />
+                            <ComboBoxItem Content="Zrušené" Tag="cancelled" />
+                        </ComboBox>
+                    </Grid>
+
+                    <!-- History Table -->
+                    <Border Grid.Row="2"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Column Headers -->
+                            <Border Grid.Row="0"
+                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="12,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="138" />
+                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="2.1*" />
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="66" />
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="70" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Text="Čas" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="Akce" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="Balíček" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="3" Text="Verze" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="4" Text="Varianta" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="5" Text="Stav" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="6" Text="Trvání" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Entries List -->
+                            <ListView Grid.Row="1"
+                                      ItemsSource="{Binding FilteredHistoryView}"
+                                      BorderThickness="0"
+                                      Background="Transparent"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.ScrollUnit="Pixel">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <Setter Property="Padding" Value="12,8" />
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:AuditLogItemViewModel}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="138" />
+                                                <ColumnDefinition Width="92" />
+                                                <ColumnDefinition Width="2.1*" />
+                                                <ColumnDefinition Width="1.4*" />
+                                                <ColumnDefinition Width="66" />
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="70" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding LocalTimestampText}"
+                                                       FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource ControlFillColorTertiaryBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="7,2"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ActionText}"
+                                                           FontSize="11.5"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding PackageName}"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12.5"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding PackageName}" />
+                                                <TextBlock Text="{Binding PackageId}"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding PackageId}" />
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding VersionChangeText}"
+                                                       FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,0,8,0"
+                                                       ToolTip="{Binding VersionChangeText}" />
+
+                                            <Border Grid.Column="4"
+                                                    Background="{Binding VariantBackground}"
+                                                    CornerRadius="4"
+                                                    Padding="7,2"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Variant}"
+                                                           Foreground="{Binding VariantForeground}"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+
+                                            <Border Grid.Column="5"
+                                                    Background="{Binding StatusBrush}"
+                                                    CornerRadius="10"
+                                                    Padding="8,2"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="{Binding StatusToolTip}">
+                                                <TextBlock Text="{Binding StatusText}"
+                                                           Foreground="White"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+
+                                            <TextBlock Grid.Column="6"
+                                                       Text="{Binding DurationText}"
+                                                       FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <!-- Empty History State -->
+                            <StackPanel Grid.Row="1"
+                                        Visibility="{Binding IsHistoryEmpty, Converter={StaticResource BoolToVis}}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Margin="24">
+                                <ui:SymbolIcon Symbol="History24" FontSize="40" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,0,0,10" />
+                                <TextBlock Text="Žádné záznamy historie"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="Provedené aktualizace a připnutí balíčků se zde zobrazí automaticky."
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           FontSize="12"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Footer Path Info -->
+                    <TextBlock Grid.Row="3"
+                               Margin="0,10,0,0"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding AuditLogFilePath}">
+                        <Run Text="Soubor logu: " />
+                        <Run Text="{Binding AuditLogFilePath, Mode=OneWay}" FontFamily="Cascadia Mono, Consolas" />
+                    </TextBlock>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </ui:FluentWindow>

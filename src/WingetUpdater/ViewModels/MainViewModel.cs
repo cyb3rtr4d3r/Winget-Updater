@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Windows;
@@ -17,6 +19,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly IWingetService _wingetService;
     private readonly ISettingsService _settingsService;
+    private readonly IAuditLogService _auditLogService;
     private readonly Action<string> _copyToClipboard;
     private readonly StringBuilder _logBuffer = new();
     private AppSettings _settings;
@@ -27,15 +30,20 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(
         IWingetService wingetService,
         ISettingsService? settingsService = null,
-        Action<string>? copyToClipboard = null)
+        Action<string>? copyToClipboard = null,
+        IAuditLogService? auditLogService = null)
     {
         _wingetService = wingetService;
         _settingsService = settingsService ?? new SettingsService();
+        _auditLogService = auditLogService ?? new AuditLogService();
         _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
         _settings = _settingsService.Load();
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
+
+        FilteredHistoryView = CollectionViewSource.GetDefaultView(HistoryEntries);
+        FilteredHistoryView.Filter = FilterHistoryEntry;
 
         _suppressReloadOnOptionChange = true;
         _suppressSettingsSave = true;
@@ -58,6 +66,25 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
     public ICollectionView FilteredPackagesView { get; }
+
+    public ObservableCollection<AuditLogItemViewModel> HistoryEntries { get; } = [];
+
+    public ICollectionView FilteredHistoryView { get; }
+
+    [ObservableProperty]
+    private bool _showHistory;
+
+    [ObservableProperty]
+    private string _historySearchText = string.Empty;
+
+    [ObservableProperty]
+    private string _historyStatusFilter = "all";
+
+    public int HistoryTotalCount => HistoryEntries.Count;
+
+    public bool IsHistoryEmpty => !FilteredHistoryView.Cast<object>().Any();
+
+    public string AuditLogFilePath => _auditLogService.ActiveLogFilePath;
 
     [ObservableProperty]
     private string _searchText = string.Empty;
@@ -213,6 +240,18 @@ public sealed partial class MainViewModel : ObservableObject
         FilteredPackagesView.Refresh();
     }
 
+    partial void OnHistorySearchTextChanged(string value)
+    {
+        FilteredHistoryView.Refresh();
+        OnPropertyChanged(nameof(IsHistoryEmpty));
+    }
+
+    partial void OnHistoryStatusFilterChanged(string value)
+    {
+        FilteredHistoryView.Refresh();
+        OnPropertyChanged(nameof(IsHistoryEmpty));
+    }
+
     private string GetSortIndicator(string column)
     {
         if (!string.Equals(SortColumn, column, StringComparison.Ordinal))
@@ -298,6 +337,59 @@ public sealed partial class MainViewModel : ObservableObject
         return item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool FilterHistoryEntry(object obj)
+    {
+        if (obj is not AuditLogItemViewModel item)
+        {
+            return false;
+        }
+
+        if (!string.Equals(HistoryStatusFilter, "all", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(item.Status, HistoryStatusFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(HistorySearchText))
+        {
+            return true;
+        }
+
+        string query = HistorySearchText.Trim();
+        return item.PackageName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.PackageId.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.Variant.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.Action.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.ActionText.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || (item.ErrorMessage?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private void RecordAudit(
+        PackageItemViewModel item,
+        string action,
+        string status,
+        int exitCode,
+        long durationMs,
+        string? errorMessage = null)
+    {
+        _auditLogService.Append(new AuditLogEntry
+        {
+            Timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            Variant = "wpf",
+            Action = action,
+            PackageId = item.Id,
+            PackageName = item.Name,
+            FromVersion = string.IsNullOrWhiteSpace(item.CurrentVersion) ? null : item.CurrentVersion,
+            ToVersion = string.IsNullOrWhiteSpace(item.AvailableVersion) ? null : item.AvailableVersion,
+            Source = item.Source,
+            Status = status,
+            ExitCode = exitCode,
+            DurationMs = durationMs,
+            ErrorMessage = string.IsNullOrWhiteSpace(errorMessage) ? null : errorMessage
+        });
     }
 
     private void NotifySelectionProperties()
@@ -452,16 +544,19 @@ public sealed partial class MainViewModel : ObservableObject
         IsLoading = true;
         ErrorBannerMessage = null;
         bool willPin = !item.IsPinned;
+        string action = willPin ? "pin" : "unpin";
         ProgressLabel = willPin
             ? $"Připínám {item.Name} přes winget pin…"
             : $"Odepínám {item.Name} přes winget pin…";
         StatusMessage = ProgressLabel;
 
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var result = willPin
                 ? await _wingetService.PinPackageAsync(item.CurrentPackage, onLog: AppendLog)
                 : await _wingetService.UnpinPackageAsync(item.CurrentPackage, onLog: AppendLog);
+            stopwatch.Stop();
 
             if (result.Success)
             {
@@ -472,18 +567,23 @@ public sealed partial class MainViewModel : ObservableObject
                     ? $"{item.Name} bylo připnuto (vynecháno z hromadných aktualizací)."
                     : $"Připnutí u {item.Name} bylo odebráno.";
                 FilteredPackagesView.Refresh();
+                RecordAudit(item, action, "succeeded", result.ExitCode, stopwatch.ElapsedMilliseconds);
             }
             else
             {
-                ErrorBannerMessage = result.ErrorMessage ?? $"Operace winget pin selhala (kód {result.ExitCode}).";
+                string errorMsg = result.ErrorMessage ?? $"Operace winget pin selhala (kód {result.ExitCode}).";
+                ErrorBannerMessage = errorMsg;
                 StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
+                RecordAudit(item, action, "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, errorMsg);
             }
         }
         catch (Exception ex)
         {
+            stopwatch.Stop();
             ErrorBannerMessage = ex.Message;
             StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
             AppendLog($"CHYBA pin: {ex.Message}");
+            RecordAudit(item, action, "failed", -1, stopwatch.ElapsedMilliseconds, ex.Message);
         }
         finally
         {
@@ -591,7 +691,9 @@ public sealed partial class MainViewModel : ObservableObject
                 if (ct.IsCancellationRequested)
                 {
                     item.Status = PackageUpgradeStatus.Cancelled;
+                    item.StatusDetail = "Zrušeno uživatelem";
                     CancelledCount++;
+                    RecordAudit(item, "upgrade", "cancelled", -1, 0, "Zrušeno uživatelem");
                     continue;
                 }
 
@@ -599,6 +701,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ProgressLabel = $"{completed + 1} / {targets.Count} — Aktualizuji {item.Name}…";
                 StatusMessage = ProgressLabel;
 
+                var stopwatch = Stopwatch.StartNew();
                 try
                 {
                     var result = await _wingetService.UpgradePackageAsync(
@@ -606,33 +709,41 @@ public sealed partial class MainViewModel : ObservableObject
                         options,
                         onLog: AppendLog,
                         cancellationToken: ct);
+                    stopwatch.Stop();
 
                     if (result.Success)
                     {
                         item.Status = PackageUpgradeStatus.Succeeded;
                         item.IsSelected = false;
                         SucceededCount++;
+                        RecordAudit(item, "upgrade", "succeeded", result.ExitCode, stopwatch.ElapsedMilliseconds);
                     }
                     else
                     {
+                        string errorMsg = result.ErrorMessage ?? $"Chybový kód {result.ExitCode}";
                         item.Status = PackageUpgradeStatus.Failed;
-                        item.StatusDetail = result.ErrorMessage ?? $"Chybový kód {result.ExitCode}";
+                        item.StatusDetail = errorMsg;
                         FailedCount++;
+                        RecordAudit(item, "upgrade", "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, errorMsg);
                     }
                 }
                 catch (OperationCanceledException)
                 {
+                    stopwatch.Stop();
                     item.Status = PackageUpgradeStatus.Cancelled;
                     item.StatusDetail = "Zrušeno uživatelem";
                     CancelledCount++;
                     AppendLog($"⊘ {item.Name} zrušeno.");
+                    RecordAudit(item, "upgrade", "cancelled", -1, stopwatch.ElapsedMilliseconds, "Zrušeno uživatelem");
                 }
                 catch (Exception ex)
                 {
+                    stopwatch.Stop();
                     item.Status = PackageUpgradeStatus.Failed;
                     item.StatusDetail = ex.Message;
                     FailedCount++;
                     AppendLog($"✗ {item.Name}: {ex.Message}");
+                    RecordAudit(item, "upgrade", "failed", -1, stopwatch.ElapsedMilliseconds, ex.Message);
                 }
 
                 completed++;
@@ -645,7 +756,9 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var item in targets.Where(t => t.Status == PackageUpgradeStatus.Queued))
             {
                 item.Status = PackageUpgradeStatus.Cancelled;
+                item.StatusDetail = "Zrušeno uživatelem";
                 CancelledCount++;
+                RecordAudit(item, "upgrade", "cancelled", -1, 0, "Zrušeno uživatelem");
             }
 
             IsUpdating = false;
@@ -683,6 +796,48 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _copyToClipboard(LogText);
             StatusMessage = "Log zkopírován do schránky.";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenHistory()
+    {
+        RefreshHistory();
+        ShowHistory = true;
+    }
+
+    [RelayCommand]
+    private void CloseHistory()
+    {
+        ShowHistory = false;
+    }
+
+    [RelayCommand]
+    private void RefreshHistory()
+    {
+        var entries = _auditLogService.ReadEntries();
+        HistoryEntries.Clear();
+        foreach (var entry in entries)
+        {
+            HistoryEntries.Add(new AuditLogItemViewModel(entry));
+        }
+
+        FilteredHistoryView.Refresh();
+        OnPropertyChanged(nameof(HistoryTotalCount));
+        OnPropertyChanged(nameof(IsHistoryEmpty));
+        OnPropertyChanged(nameof(AuditLogFilePath));
+    }
+
+    [RelayCommand]
+    private void OpenAuditLogFile()
+    {
+        try
+        {
+            _auditLogService.OpenLogFile();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Nepodařilo se otevřít soubor logu: {ex.Message}";
         }
     }
 
