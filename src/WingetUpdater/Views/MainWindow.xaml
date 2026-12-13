@@ -435,7 +435,7 @@
                                         <ColumnDefinition Width="1.5*" />
                                         <ColumnDefinition Width="90" />
                                         <ColumnDefinition Width="130" />
-                                        <ColumnDefinition Width="40" />
+                                        <ColumnDefinition Width="76" />
                                     </Grid.ColumnDefinitions>
 
                                     <CheckBox Grid.Column="0"
