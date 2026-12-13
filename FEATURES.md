@@ -33,12 +33,19 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
 |---|---|---|---|---|
 | F2.1 | Vlastní ikona aplikace | Vlastní Windows 11 ikona pro `.exe`, hlavní panel a titulkovou lištu | ✅ | ✅ |
-| F2.2 | Perzistence nastavení | Ukládání přepínačů (`--silent`, `--accept-package-agreements`, `--include-unknown`), motivu, řazení a velikosti/pozice/stavu okna (s hlídáním hranic obrazovky) | ✅ | ⬜ |
+| F2.2 | Perzistence nastavení (portable vedle `.exe`) | Ukládání přepínačů (`--silent`, `--accept-package-agreements`, `--include-unknown`), motivu, řazení a velikosti/pozice/stavu okna (s hlídáním hranic obrazovky) přímo do složky běžícího `.exe` jako `settings-wpf.json` / `settings-tauri.json` (fallback `%LOCALAPPDATA%\Winget-Updater\`) | 🚧 | ⬜ |
 | F2.3 | Aktualizace jednotlivého balíčku | Tlačítko přímo na řádku balíčku pro okamžitou aktualizaci jen jedné aplikace | ✅ | ⬜ |
 | F2.4 | Klikací řazení sloupců | Řazení podle sloupců (*Balíček*, *Zdroj*, *Stav*) s indikátorem směru řazení | ✅ | ⬜ |
 | F2.5 | Kontextové menu na řádku | Pravé tlačítko na balíčku: *Aktualizovat tento balíček*, *Kopírovat ID balíčku*, *Kopírovat název balíčku* | ✅ | ⬜ |
 | F2.6 | Zobrazení verze aplikace | Zobrazení aktuální verze (např. `v0.2.0`) v hlavičce / titulkové liště | ✅ | ⬜ |
 | F2.7 | Rozšířené testy | Unit testy pro logiku filtrování, řazení, dávkovou/jednotlivou aktualizaci, opakování neúspěšných a ukládání nastavení | ✅ | ⬜ |
+
+### Konfigurační kontrakt (`F2.2`)
+- **Primární cesta (portable):** přímo ve složce běžícího `.exe` (např. `C:\Users\Pavel\Software\PortableSW\Winget-Updater\`):
+  - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
+  - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
+- **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
+- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`.
 
 ---
 
