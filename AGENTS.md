@@ -24,4 +24,4 @@ Tento soubor platí automaticky pro všechny konverzace a agenty pracující v t
 - Oba soubory používají jednotné camelCase JSON klíče definované v `FEATURES.md`.
 
 ## 5. Komunikace a rozhodování
-- Kdykoli se uživatel rozhoduje mezi více možnostmi, **vždy uveď jasné vlastní doporučení** a stručný důvod.
+- Při každém dotazu, rozhodování nebo výběru mezi možnostmi **vždy nabídni a jasně označ doporučenou variantu** (jako první volbu s označením „Doporučeno“ / `(Recommended)`) a uveď stručný důvod proč.
