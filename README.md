@@ -72,3 +72,8 @@ Požadavky: Node.js, Rust (`rustup`) a Visual Studio C++ Build Tools (MSVC linke
 - Podpora ignorovaných / připnutých balíčků (`winget pin`).
 - Běh v system trayi a plánovaná kontrola aktualizací s Windows notifikacemi.
 - Jednosouborové publikování (`PublishSingleFile`) pro WPF-UI nebo MSI/NSIS instalátor pro Tauri.
+
+## Vývojové konvence (monorepo)
+- **Jedna hlavní větev `main`:** Obě varianty se vyvíjejí na větvi `main` v oddělených složkách (`src/` + `tests/` vs. `tauri-app/`), bez přepínání větví ve sdíleném workspace.
+- **Scoped commity:** Každý vývojový proud přidává do commitu jen své soubory (`git add src/ tests/` nebo `git add tauri-app/`) a používá prefix `feat(wpf):`, `fix(wpf):`, `feat(tauri):`, `fix(tauri):`, případně `docs:` / `chore:`.
+- **Sdílené soubory (`README.md`, `CHANGELOG.md`):** Koordinuje globální architekt; v `CHANGELOG.md` oddělujeme změny po variantách (`WPF-UI` / `Tauri v2`).
