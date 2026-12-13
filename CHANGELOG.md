@@ -10,7 +10,8 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
 - **WPF-UI (`F3.1`)**: Podpora připnutých / ignorovaných balíčků přes `winget pin` (`winget pin list`, `winget pin add`, `winget pin remove`, `winget upgrade --include-pinned`).
   - Vizuální odlišení připnutých balíčků v seznamu (odznak *Připnuto*, snížená neprůhlednost, ikona připnutí/odepnutí na řádku i v kontextovém menu).
   - Připnuté balíčky jsou ve výchozím stavu odškrtnuté a *Vybrat vše* je automaticky vynechá; přepínač *Zobrazit připnuté (N)* (`showPinned` v `settings-wpf.json`) umožňuje připnuté balíčky skrýt.
-- **Testy**: Rozšířeno na 22 xUnit testů (přidány testy pro `ParsePinList` EN/CZ/prázdný výstup a pro filtrování, výběr a `TogglePinCommand` v `MainViewModel`).
+- **Tauri v2 (`F3.1`)**: Plná parita podpory připnutých / ignorovaných balíčků přes `winget pin` (`winget pin list`, `winget pin add`, `winget pin remove`, `winget upgrade --include-pinned`), vizuální odlišení (*Připnuto* odznak, snížená neprůhlednost, tlačítko připnout/odepnout na řádku i v kontextovém menu), vyloučení připnutých z hromadného výběru, přepínač *Zobrazit připnuté (N)* (`showPinned` v `settings-tauri.json`) a nativní `color-scheme` pro tmavý/světlý motiv.
+- **Testy**: Rozšířeno na 22 xUnit testů (WPF-UI) + 8 Rust unit testů (Tauri v2: `parse_pin_list` EN/CZ/prázdný výstup + `showPinned` v `settings.rs`).
 
 ## [0.2.0] - 2026-12-13
 

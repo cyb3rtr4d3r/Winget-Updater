@@ -11,6 +11,8 @@ import {
   Download,
   Loader2,
   Moon,
+  Pin,
+  PinOff,
   RefreshCw,
   RotateCcw,
   Search,
@@ -55,12 +57,14 @@ function resolveTheme(pref: ThemePreference): "dark" | "light" {
 }
 
 export default function App() {
-  const [appVersion, setAppVersion] = useState("0.2.0");
+  const [appVersion, setAppVersion] = useState("0.3.0");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [themePref, setThemePref] = useState<ThemePreference>("System");
   const [sortColumn, setSortColumn] = useState<SortColumn>("Name");
   const [sortDescending, setSortDescending] = useState(false);
+  const [showPinned, setShowPinned] = useState(true);
+  const [pinningId, setPinningId] = useState<string | null>(null);
   const [options, setOptions] = useState<UpgradeOptions>({
     silent: true,
     acceptPackageAgreements: true,
@@ -122,6 +126,7 @@ export default function App() {
             : "Name"
         );
         setSortDescending(Boolean(saved.sortDescending));
+        setShowPinned(saved.showPinned ?? true);
       } catch {
         // Fallback to defaults if running outside Tauri
       } finally {
@@ -145,9 +150,10 @@ export default function App() {
       isWindowMaximized: false,
       sortColumn,
       sortDescending,
+      showPinned,
     };
     void invoke("save_settings", { newSettings: payload }).catch(() => {});
-  }, [settingsLoaded, options, themePref, sortColumn, sortDescending]);
+  }, [settingsLoaded, options, themePref, sortColumn, sortDescending, showPinned]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = effectiveTheme;
@@ -200,16 +206,19 @@ export default function App() {
         setPackages(
           list.map((pkg) => ({
             ...pkg,
-            selected: true,
+            selected: !pkg.isPinned,
             status: "pending",
             statusDetail: "",
           }))
         );
 
+        const pinnedTotal = list.filter((p) => p.isPinned).length;
         setStatusMessage(
           list.length === 0
             ? "Všechny sledované aplikace jsou aktuální."
-            : `Nalezeno dostupných aktualizací: ${list.length}`
+            : pinnedTotal > 0
+              ? `Nalezeno dostupných aktualizací: ${list.length} (${pinnedTotal} připnuto)`
+              : `Nalezeno dostupných aktualizací: ${list.length}`
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -231,14 +240,16 @@ export default function App() {
 
   const filteredAndSortedPackages = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const visible = showPinned ? packages : packages.filter((p) => !p.isPinned);
     const filtered = q
-      ? packages.filter(
+      ? visible.filter(
           (p) =>
             p.name.toLowerCase().includes(q) ||
             p.id.toLowerCase().includes(q) ||
-            p.source.toLowerCase().includes(q)
+            p.source.toLowerCase().includes(q) ||
+            (p.isPinned && ("připnuto".includes(q) || "pinned".includes(q)))
         )
-      : [...packages];
+      : [...visible];
 
     const dir = sortDescending ? -1 : 1;
     filtered.sort((a, b) => {
@@ -255,14 +266,21 @@ export default function App() {
     });
 
     return filtered;
-  }, [packages, search, sortColumn, sortDescending]);
+  }, [packages, search, sortColumn, sortDescending, showPinned]);
 
-  const selectedCount = useMemo(
-    () => packages.filter((p) => p.selected).length,
+  const pinnedCount = useMemo(
+    () => packages.filter((p) => p.isPinned).length,
     [packages]
   );
 
-  const isBusy = isLoading || isUpdating;
+  const unpinnedCount = packages.length - pinnedCount;
+
+  const selectedCount = useMemo(
+    () => packages.filter((p) => p.selected && !p.isPinned).length,
+    [packages]
+  );
+
+  const isBusy = isLoading || isUpdating || pinningId !== null;
 
   const handleSort = (col: SortColumn) => {
     if (sortColumn === col) {
@@ -281,13 +299,59 @@ export default function App() {
   const toggleSelect = (id: string) => {
     if (isBusy) return;
     setPackages((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, selected: !p.selected } : p))
+      prev.map((p) =>
+        p.id === id && !p.isPinned ? { ...p, selected: !p.selected } : p
+      )
     );
   };
 
   const setAllSelected = (selected: boolean) => {
     if (isBusy) return;
-    setPackages((prev) => prev.map((p) => ({ ...p, selected })));
+    setPackages((prev) =>
+      prev.map((p) => ({ ...p, selected: selected && !p.isPinned }))
+    );
+  };
+
+  const handleTogglePin = async (pkg: PackageRow) => {
+    if (isBusy) return;
+    setPinningId(pkg.id);
+    setErrorMessage(null);
+
+    try {
+      if (pkg.isPinned) {
+        await invoke("unpin_package", {
+          id: pkg.id,
+          source: pkg.source || null,
+        });
+        setPackages((prev) =>
+          prev.map((p) =>
+            p.id === pkg.id
+              ? { ...p, isPinned: false, pinType: null, selected: true }
+              : p
+          )
+        );
+        setStatusMessage(`Připnutí balíčku ${pkg.name} bylo odebráno.`);
+      } else {
+        await invoke("pin_package", {
+          id: pkg.id,
+          source: pkg.source || null,
+        });
+        setPackages((prev) =>
+          prev.map((p) =>
+            p.id === pkg.id
+              ? { ...p, isPinned: true, pinType: "Pinning", selected: false }
+              : p
+          )
+        );
+        setStatusMessage(`Balíček ${pkg.name} byl připnut (ignorován).`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMessage(msg);
+      appendLog(`CHYBA: ${msg}`);
+    } finally {
+      setPinningId(null);
+    }
   };
 
   const runBatch = async (targets: PackageRow[]) => {
@@ -419,7 +483,7 @@ export default function App() {
   };
 
   const handleUpgradeSelected = () => {
-    void runBatch(packages.filter((p) => p.selected));
+    void runBatch(packages.filter((p) => p.selected && !p.isPinned));
   };
 
   const handleUpgradeSingle = (pkg: PackageRow) => {
@@ -447,12 +511,12 @@ export default function App() {
   };
 
   const upgradeButtonText =
-    packages.length === 0
+    unpinnedCount === 0
       ? "Aktualizovat"
       : selectedCount === 0
         ? "Vyberte balíčky"
-        : selectedCount === packages.length
-          ? `Aktualizovat vše (${packages.length})`
+        : selectedCount === unpinnedCount
+          ? `Aktualizovat vše (${unpinnedCount})`
           : `Aktualizovat vybrané (${selectedCount})`;
 
   return (
@@ -470,8 +534,16 @@ export default function App() {
             <span className="subtitle">Tauri v2 • Rust + React</span>
           </div>
           <span className="count-pill">
-            {selectedCount} / {packages.length} vybráno
+            {selectedCount} / {unpinnedCount} vybráno
           </span>
+          {pinnedCount > 0 && (
+            <span
+              className="pin-count-pill"
+              title="Připnuté (ignorované) balíčky jsou vyloučeny z hromadné aktualizace"
+            >
+              <Pin size={12} /> {pinnedCount} připnuto
+            </span>
+          )}
         </div>
 
         <div className="actions-group">
@@ -563,6 +635,16 @@ export default function App() {
             />
             <span>Zahrnout neznámé verze (--include-unknown)</span>
           </label>
+
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={showPinned}
+              disabled={isBusy}
+              onChange={(e) => setShowPinned(e.target.checked)}
+            />
+            <span>Zobrazit připnuté ({pinnedCount})</span>
+          </label>
         </div>
 
         <div className="selection-links">
@@ -651,10 +733,20 @@ export default function App() {
               <h2>Všechny aplikace jsou aktuální</h2>
               <p>Nebyla nalezena žádná dostupná aktualizace přes winget.</p>
             </div>
+          ) : !isLoading && filteredAndSortedPackages.length === 0 && !errorMessage ? (
+            <div className="empty-state">
+              <Pin size={38} className="text-warning" />
+              <h2>Žádné balíčky neodpovídají filtru</h2>
+              <p>
+                {!showPinned && pinnedCount > 0 && !search.trim()
+                  ? `Všechny zbývající aktualizace (${pinnedCount}) jsou připnuté. Zapněte „Zobrazit připnuté“ pro jejich správu.`
+                  : "Zkuste upravit hledaný výraz nebo přepínače zobrazení."}
+              </p>
+            </div>
           ) : (
             filteredAndSortedPackages.map((pkg) => (
               <div
-                className="table-row"
+                className={`table-row${pkg.isPinned ? " table-row-pinned" : ""}`}
                 key={pkg.id}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -663,14 +755,29 @@ export default function App() {
               >
                 <input
                   type="checkbox"
-                  checked={pkg.selected}
-                  disabled={isBusy}
+                  checked={pkg.selected && !pkg.isPinned}
+                  disabled={isBusy || pkg.isPinned}
+                  title={
+                    pkg.isPinned
+                      ? "Připnutý balíček je vyloučen z hromadné aktualizace"
+                      : undefined
+                  }
                   onChange={() => toggleSelect(pkg.id)}
                 />
 
                 <div className="pkg-info">
-                  <div className="pkg-name" title={pkg.name}>
-                    {pkg.name}
+                  <div className="pkg-name-row">
+                    <div className="pkg-name" title={pkg.name}>
+                      {pkg.name}
+                    </div>
+                    {pkg.isPinned && (
+                      <span
+                        className="pin-badge"
+                        title={`Připnuto (${pkg.pinType || "Pinning"}) — vyloučeno z hromadné aktualizace`}
+                      >
+                        <Pin size={11} /> Připnuto
+                      </span>
+                    )}
                   </div>
                   <div className="pkg-id" title={pkg.id}>
                     {pkg.id}
@@ -697,6 +804,24 @@ export default function App() {
                 </div>
 
                 <div className="row-action-cell">
+                  <button
+                    className={`btn-row-action${pkg.isPinned ? " btn-row-action-pinned" : ""}`}
+                    disabled={isBusy}
+                    title={
+                      pkg.isPinned
+                        ? `Odepnout ${pkg.name}`
+                        : `Připnout (ignorovat) ${pkg.name}`
+                    }
+                    onClick={() => void handleTogglePin(pkg)}
+                  >
+                    {pinningId === pkg.id ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : pkg.isPinned ? (
+                      <PinOff size={14} />
+                    ) : (
+                      <Pin size={14} />
+                    )}
+                  </button>
                   <button
                     className="btn-row-action"
                     disabled={isBusy}
@@ -728,6 +853,25 @@ export default function App() {
             }}
           >
             <Download size={14} /> Aktualizovat tento balíček
+          </button>
+          <button
+            className="context-menu-item"
+            disabled={isBusy}
+            onClick={() => {
+              const target = contextMenu.pkg;
+              setContextMenu(null);
+              void handleTogglePin(target);
+            }}
+          >
+            {contextMenu.pkg.isPinned ? (
+              <>
+                <PinOff size={14} /> Odepnout balíček
+              </>
+            ) : (
+              <>
+                <Pin size={14} /> Připnout (ignorovat) balíček
+              </>
+            )}
           </button>
           <button
             className="context-menu-item"

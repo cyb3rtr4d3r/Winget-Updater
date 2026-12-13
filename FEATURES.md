@@ -53,6 +53,6 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 
 | ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
 |---|---|---|---|---|
-| F3.1 | Ignorované / připnuté balíčky | Podpora `winget pin` (připnutí/odepnutí balíčku, vizuální odlišení a filtrování) | ✅ | ⬜ |
+| F3.1 | Ignorované / připnuté balíčky | Podpora `winget pin` (připnutí/odepnutí balíčku, vizuální odlišení a filtrování) | ✅ | ✅ |
 | F3.2 | System tray + plánovaná kontrola | Minimalizace do oznamovací oblasti, periodická kontrola aktualizací na pozadí a Windows notifikace | ⬜ | ⬜ |
 | F3.3 | Distribuční balíček | Single-file `.exe` (`PublishSingleFile`) pro WPF-UI / samostatné Release `.exe` pro Tauri v2 přes `scripts/publish-local.ps1` | ✅ | ✅ |

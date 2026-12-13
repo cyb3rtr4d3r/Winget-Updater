@@ -18,6 +18,7 @@ pub struct AppSettings {
     pub is_window_maximized: bool,
     pub sort_column: String,
     pub sort_descending: bool,
+    pub show_pinned: bool,
 }
 
 impl Default for AppSettings {
@@ -34,6 +35,7 @@ impl Default for AppSettings {
             is_window_maximized: false,
             sort_column: "Name".to_string(),
             sort_descending: false,
+            show_pinned: true,
         }
     }
 }
@@ -154,6 +156,7 @@ mod tests {
             is_window_maximized: true,
             sort_column: "Status".to_string(),
             sort_descending: true,
+            show_pinned: false,
         };
 
         let saved_path = save_settings_with_paths(&expected, Some(&primary), &fallback).unwrap();
@@ -163,6 +166,7 @@ mod tests {
         assert!(raw.contains("\"useSilent\": false"));
         assert!(raw.contains("\"themePreference\": \"Light\""));
         assert!(raw.contains("\"sortColumn\": \"Status\""));
+        assert!(raw.contains("\"showPinned\": false"));
 
         let actual = load_settings_with_paths(Some(&primary), &fallback);
         assert_eq!(actual, expected);

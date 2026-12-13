@@ -15,6 +15,8 @@ export interface WingetPackage {
   currentVersion: string;
   availableVersion: string;
   source: string;
+  isPinned: boolean;
+  pinType: string | null;
 }
 
 export interface PackageRow extends WingetPackage {
@@ -47,4 +49,5 @@ export interface AppSettings {
   isWindowMaximized: boolean;
   sortColumn: SortColumn;
   sortDescending: boolean;
+  showPinned: boolean;
 }

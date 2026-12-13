@@ -1,5 +1,9 @@
-use crate::parser::{is_noisy_progress_line, parse_upgrade_list, sanitize_line, WingetPackage};
+use crate::parser::{
+    is_noisy_progress_line, parse_pin_list, parse_upgrade_list, sanitize_line, WingetPackage,
+    WingetPin,
+};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
@@ -50,6 +54,25 @@ fn build_winget_command(args: &[String]) -> Command {
     cmd
 }
 
+pub async fn get_pinned_packages(app: &AppHandle) -> Result<Vec<WingetPin>, String> {
+    let args = vec![
+        "pin".to_string(),
+        "list".to_string(),
+        "--disable-interactivity".to_string(),
+    ];
+
+    emit_log(app, &format!("> winget {}", args.join(" ")));
+
+    let output = build_winget_command(&args)
+        .output()
+        .await
+        .map_err(|e| format!("Nepodařilo se spustit winget pin list: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let pins = parse_pin_list(&stdout);
+    Ok(pins)
+}
+
 pub async fn get_available_upgrades(
     app: &AppHandle,
     include_unknown: bool,
@@ -58,6 +81,7 @@ pub async fn get_available_upgrades(
         "upgrade".to_string(),
         "--accept-source-agreements".to_string(),
         "--disable-interactivity".to_string(),
+        "--include-pinned".to_string(),
     ];
 
     if include_unknown {
@@ -72,14 +96,124 @@ pub async fn get_available_upgrades(
         .map_err(|e| format!("Nepodařilo se spustit winget: {e}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let packages = parse_upgrade_list(&stdout);
+    let mut packages = parse_upgrade_list(&stdout);
 
+    let pins = get_pinned_packages(app).await.unwrap_or_default();
+    if !pins.is_empty() {
+        let pin_map: HashMap<String, WingetPin> = pins
+            .into_iter()
+            .map(|pin| (pin.id.to_lowercase(), pin))
+            .collect();
+
+        for pkg in &mut packages {
+            if let Some(pin) = pin_map.get(&pkg.id.to_lowercase()) {
+                pkg.is_pinned = true;
+                pkg.pin_type = Some(pin.pin_type.clone());
+            }
+        }
+    }
+
+    let pinned_count = packages.iter().filter(|p| p.is_pinned).count();
     emit_log(
         app,
-        &format!("Nalezeno dostupných aktualizací: {}", packages.len()),
+        &format!(
+            "Nalezeno dostupných aktualizací: {} (připnutých: {})",
+            packages.len(),
+            pinned_count
+        ),
     );
 
     Ok(packages)
+}
+
+pub async fn pin_package(
+    app: &AppHandle,
+    id: String,
+    source: Option<String>,
+) -> Result<(), String> {
+    let mut args = vec![
+        "pin".to_string(),
+        "add".to_string(),
+        "--id".to_string(),
+        id.clone(),
+        "--exact".to_string(),
+        "--accept-source-agreements".to_string(),
+        "--disable-interactivity".to_string(),
+    ];
+
+    if let Some(src) = source.filter(|s| !s.trim().is_empty()) {
+        args.push("--source".to_string());
+        args.push(src);
+    }
+
+    emit_log(app, &format!("> winget {}", args.join(" ")));
+
+    let output = build_winget_command(&args)
+        .output()
+        .await
+        .map_err(|e| format!("Nepodařilo se spustit winget pin add: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for raw in stdout.lines().chain(stderr.lines()) {
+        let cleaned = sanitize_line(raw);
+        if !is_noisy_progress_line(&cleaned) {
+            emit_log(app, &cleaned);
+        }
+    }
+
+    if output.status.success() {
+        emit_log(app, &format!("📌 Balíček {id} byl připnut (ignorován)."));
+        Ok(())
+    } else {
+        let code = output.status.code().unwrap_or(-1);
+        Err(format!("Nepodařilo se připnout balíček {id} (kód {code})."))
+    }
+}
+
+pub async fn unpin_package(
+    app: &AppHandle,
+    id: String,
+    source: Option<String>,
+) -> Result<(), String> {
+    let mut args = vec![
+        "pin".to_string(),
+        "remove".to_string(),
+        "--id".to_string(),
+        id.clone(),
+        "--exact".to_string(),
+        "--accept-source-agreements".to_string(),
+        "--disable-interactivity".to_string(),
+    ];
+
+    if let Some(src) = source.filter(|s| !s.trim().is_empty()) {
+        args.push("--source".to_string());
+        args.push(src);
+    }
+
+    emit_log(app, &format!("> winget {}", args.join(" ")));
+
+    let output = build_winget_command(&args)
+        .output()
+        .await
+        .map_err(|e| format!("Nepodařilo se spustit winget pin remove: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for raw in stdout.lines().chain(stderr.lines()) {
+        let cleaned = sanitize_line(raw);
+        if !is_noisy_progress_line(&cleaned) {
+            emit_log(app, &cleaned);
+        }
+    }
+
+    if output.status.success() {
+        emit_log(app, &format!("✓ Připnutí balíčku {id} bylo odebráno."));
+        Ok(())
+    } else {
+        let code = output.status.code().unwrap_or(-1);
+        Err(format!("Nepodařilo se odepnout balíček {id} (kód {code})."))
+    }
 }
 
 pub async fn upgrade_package(

@@ -31,6 +31,24 @@ async fn cancel_operation(state: State<'_, ProcessState>) -> Result<(), String> 
 }
 
 #[tauri::command]
+async fn pin_package(
+    app: AppHandle,
+    id: String,
+    source: Option<String>,
+) -> Result<(), String> {
+    winget::pin_package(&app, id, source).await
+}
+
+#[tauri::command]
+async fn unpin_package(
+    app: AppHandle,
+    id: String,
+    source: Option<String>,
+) -> Result<(), String> {
+    winget::unpin_package(&app, id, source).await
+}
+
+#[tauri::command]
 fn load_settings() -> AppSettings {
     settings::load_settings()
 }
@@ -109,6 +127,8 @@ pub fn run() {
             get_available_upgrades,
             upgrade_package,
             cancel_operation,
+            pin_package,
+            unpin_package,
             load_settings,
             save_settings,
             get_app_version

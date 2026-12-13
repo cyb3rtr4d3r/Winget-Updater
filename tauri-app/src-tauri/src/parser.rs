@@ -10,6 +10,21 @@ pub struct WingetPackage {
     pub current_version: String,
     pub available_version: String,
     pub source: String,
+    #[serde(default)]
+    pub is_pinned: bool,
+    #[serde(default)]
+    pub pin_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WingetPin {
+    pub name: String,
+    pub id: String,
+    pub version: String,
+    pub source: String,
+    pub pin_type: String,
+    pub pinned_version: Option<String>,
 }
 
 fn ansi_regex() -> &'static Regex {
@@ -151,6 +166,98 @@ pub fn parse_upgrade_list(raw_output: &str) -> Vec<WingetPackage> {
             current_version,
             available_version,
             source,
+            is_pinned: false,
+            pin_type: None,
+        });
+    }
+
+    results
+}
+
+pub fn parse_pin_list(raw_output: &str) -> Vec<WingetPin> {
+    let mut results = Vec::new();
+    if raw_output.trim().is_empty() {
+        return results;
+    }
+
+    let lines: Vec<String> = raw_output.split('\n').map(sanitize_line).collect();
+
+    let sep_idx = match (1..lines.len()).find(|&i| separator_regex().is_match(lines[i].trim())) {
+        Some(idx) => idx,
+        None => return results,
+    };
+
+    let header_line = &lines[sep_idx - 1];
+    let col_starts: Vec<usize> = header_col_regex()
+        .find_iter(header_line)
+        .map(|m| header_line[..m.start()].chars().count())
+        .collect();
+
+    if col_starts.len() < 4 {
+        return results;
+    }
+
+    let name_start = col_starts[0];
+    let id_start = col_starts[1];
+    let version_start = col_starts[2];
+    let source_start = col_starts[3];
+    let pin_type_start = col_starts.get(4).copied();
+    let pinned_version_start = col_starts.get(5).copied();
+
+    for line in &lines[sep_idx + 1..] {
+        if line.trim().is_empty() {
+            if !results.is_empty() {
+                break;
+            }
+            continue;
+        }
+
+        if separator_regex().is_match(line.trim()) {
+            break;
+        }
+
+        let char_len = line.chars().count();
+        if char_len <= source_start {
+            if !results.is_empty() {
+                break;
+            }
+            continue;
+        }
+
+        let name = safe_slice_chars(line, name_start, id_start);
+        let id = safe_slice_chars(line, id_start, version_start);
+        let version = safe_slice_chars(line, version_start, source_start);
+        let source = match pin_type_start {
+            Some(pt) => safe_slice_chars(line, source_start, pt),
+            None => safe_slice_chars(line, source_start, char_len),
+        };
+        let pin_type = match (pin_type_start, pinned_version_start) {
+            (Some(pt), Some(pv)) => safe_slice_chars(line, pt, pv),
+            (Some(pt), None) => safe_slice_chars(line, pt, char_len),
+            (None, _) => "Pinning".to_string(),
+        };
+        let pinned_version = pinned_version_start
+            .map(|pv| safe_slice_chars(line, pv, char_len))
+            .filter(|v| !v.is_empty());
+
+        if name.is_empty() || id.is_empty() || id.contains(' ') {
+            if !results.is_empty() {
+                break;
+            }
+            continue;
+        }
+
+        results.push(WingetPin {
+            name,
+            id,
+            version,
+            source,
+            pin_type: if pin_type.is_empty() {
+                "Pinning".to_string()
+            } else {
+                pin_type
+            },
+            pinned_version,
         });
     }
 
@@ -191,5 +298,48 @@ VLC media player         VideoLAN.VLC        3.0.23      3.0.24        winget
         assert_eq!(pkgs[0].name, "VLC media player");
         assert_eq!(pkgs[0].id, "VideoLAN.VLC");
         assert_eq!(pkgs[0].available_version, "3.0.24");
+    }
+
+    #[test]
+    fn parses_english_pin_list() {
+        let sample = "\
+Name               Id                  Version   Source   Pin type   Pinned version
+-----------------------------------------------------------------------------------
+7-Zip 25.01 (x64)  7zip.7zip           25.01     winget   Pinning
+Python 3.12        Python.Python.3.12  3.12.4    winget   Gating     3.12.*
+VLC media player   VideoLAN.VLC        3.0.23    winget   Blocking
+";
+
+        let pins = parse_pin_list(sample);
+        assert_eq!(pins.len(), 3);
+        assert_eq!(pins[0].id, "7zip.7zip");
+        assert_eq!(pins[0].pin_type, "Pinning");
+        assert_eq!(pins[0].pinned_version, None);
+        assert_eq!(pins[1].id, "Python.Python.3.12");
+        assert_eq!(pins[1].pin_type, "Gating");
+        assert_eq!(pins[1].pinned_version.as_deref(), Some("3.12.*"));
+        assert_eq!(pins[2].pin_type, "Blocking");
+    }
+
+    #[test]
+    fn parses_czech_pin_list_with_diacritics() {
+        let sample = "\
+Název              ID                Verze    Zdroj    Typ připnutí  Připnutá verze
+-----------------------------------------------------------------------------------
+VLC media player   VideoLAN.VLC      3.0.23   winget   Připnutí
+";
+
+        let pins = parse_pin_list(sample);
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0].name, "VLC media player");
+        assert_eq!(pins[0].id, "VideoLAN.VLC");
+        assert_eq!(pins[0].pin_type, "Připnutí");
+        assert_eq!(pins[0].pinned_version, None);
+    }
+
+    #[test]
+    fn parses_empty_pin_list() {
+        let sample = "There are no pins configured.\n";
+        assert!(parse_pin_list(sample).is_empty());
     }
 }
