@@ -10,7 +10,7 @@ export default defineConfig({
   clearScreen: false,
   cacheDir: path.join(cacheRoot, "vite-cache"),
   build: {
-    outDir: path.join(cacheRoot, "tauri-dist"),
+    outDir: "dist",
     emptyOutDir: true,
   },
   server: {
