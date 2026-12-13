@@ -68,6 +68,17 @@ Požadavky: Node.js, Rust (`rustup`) a Visual Studio C++ Build Tools (MSVC linke
 .\tauri-app\run-tauri.ps1 -Action build
 ```
 
+### 3. Fixní spustitelné Release verze (kdykoli ke spuštění)
+Aktuální samostatné Release `.exe` obou variant se nasazují do fixní složky `C:\Users\Pavel\Software\PortableSW\Winget-Updater`:
+- **WPF-UI:** `C:\Users\Pavel\Software\PortableSW\Winget-Updater\WingetUpdater-WPF.exe`
+- **Tauri v2:** `C:\Users\Pavel\Software\PortableSW\Winget-Updater\WingetUpdater-Tauri.exe`
+
+Obnovení po nových úpravách:
+```powershell
+# Sestaví a aktualizuje obě verze (nebo jen jednu: -Target Wpf / -Target Tauri)
+.\scripts\publish-local.ps1 -Target All
+```
+
 ## Možná rozšíření do další fáze
 - Podpora ignorovaných / připnutých balíčků (`winget pin`).
 - Běh v system trayi a plánovaná kontrola aktualizací s Windows notifikacemi.
