@@ -319,6 +319,7 @@
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                                 <Setter Property="Padding" Value="14,8" />
                                 <Setter Property="Margin" Value="0" />
                                 <Setter Property="BorderThickness" Value="0,0,0,1" />
@@ -339,10 +340,14 @@
                                     <CheckBox Grid.Column="0"
                                               IsChecked="{Binding IsSelected}"
                                               IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                              MinWidth="0"
+                                              Padding="0"
+                                              HorizontalAlignment="Left"
                                               VerticalAlignment="Center" />
 
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                         <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                    FontWeight="SemiBold"
                                                    FontSize="13.5"
                                                    TextTrimming="CharacterEllipsis"
@@ -369,6 +374,7 @@
                                                 Padding="6,2"
                                                 VerticalAlignment="Center">
                                             <TextBlock Text="{Binding AvailableVersion}"
+                                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                        FontFamily="Cascadia Mono, Consolas"
                                                        FontWeight="SemiBold"
                                                        FontSize="12" />
