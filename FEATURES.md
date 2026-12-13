@@ -56,7 +56,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F3.1 | Ignorované / připnuté balíčky | Podpora `winget pin` (připnutí/odepnutí balíčku, vizuální odlišení a filtrování) | ✅ | ✅ |
 | F3.2 | System tray + plánovaná kontrola | Minimalizace do oznamovací oblasti, periodická kontrola aktualizací na pozadí a Windows notifikace | ⬜ | ⬜ |
 | F3.3 | Distribuční balíček | Single-file `.exe` (`PublishSingleFile`) pro WPF-UI / samostatné Release `.exe` pro Tauri v2 přes `scripts/publish-local.ps1` | ✅ | ✅ |
-| F3.4 | Audit log a historie aktualizací | Sdílený portable append-only `audit-log.jsonl` vedle `.exe` (rotace při 5 MB, fallback `%LOCALAPPDATA%\Winget-Updater\`) + panel/okno **Historie** v UI (filtrování podle textu/stavu, tlačítko *Otevřít soubor logu*) | ⬜ | ⬜ |
+| F3.4 | Audit log a historie aktualizací | Sdílený portable append-only `audit-log.jsonl` vedle `.exe` (rotace při 5 MB, fallback `%LOCALAPPDATA%\Winget-Updater\`) + panel/okno **Historie** v UI (filtrování podle textu/stavu, tlačítko *Otevřít soubor logu*) | ✅ | ✅ |
 
 ### Kontrakt audit logu (`F3.4`)
 - **Primární cesta (portable, sdílený soubor pro obě varianty):** `<složka-.exe>\audit-log.jsonl` (např. `C:\Users\Pavel\Software\PortableSW\Winget-Updater\audit-log.jsonl`).

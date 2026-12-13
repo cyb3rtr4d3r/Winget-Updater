@@ -4,6 +4,13 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.4.0] - 2026-12-13
+
+### Přidáno
+- **WPF-UI (`F3.4`)**: Sdílený portable audit log `<složka-.exe>\audit-log.jsonl` (`AuditLogService`, rotace při 5 MB na `audit-log.1.jsonl`, fallback `%LOCALAPPDATA%\Winget-Updater\`, UTF-8 bez BOM) zaznamenávající všechny akce `upgrade`, `pin` a `unpin` s měřením doby běhu + Fluent overlay panel **Historie** (filtrování podle textu a stavu, odznak varianty `wpf`/`tauri`, tlačítka *Obnovit* a *Otevřít soubor logu*).
+- **Tauri v2 (`F3.4`)**: Plná parita sdíleného audit logu `<složka-.exe>\audit-log.jsonl` (`audit.rs`, rotace při 5 MB, fallback `%LOCALAPPDATA%\Winget-Updater\`, záznam akcí `upgrade`/`pin`/`unpin` včetně zrušených položek) + modální panel **Historie** v React UI (filtrování podle textu a stavu, odznak varianty `wpf`/`tauri`, *Obnovit* a *Otevřít soubor logu*).
+- **Testy**: Rozšířeno na **28 xUnit testů** (WPF-UI) + **12 Rust unit testů** (Tauri v2: JSONL round-trip, tolerance poškozených řádků, rotace, ISO-8601 UTC).
+
 ## [0.3.0] - 2026-12-13
 
 ### Přidáno
