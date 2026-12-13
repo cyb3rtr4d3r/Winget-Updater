@@ -4,6 +4,16 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.2.0] - 2026-12-13
+
+### Přidáno
+- **WPF-UI**: Vlastní Windows 11 Fluent ikona aplikace (`Assets/app.ico` a `Assets/app.png` pro `.exe`, hlavní panel i titulkovou lištu).
+- **WPF-UI**: Portable perzistence nastavení do `<složka-.exe>\settings-wpf.json` (fallback `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json`, camelCase JSON) – ukládání přepínačů, motivu, řazení a geometrie okna.
+- **WPF-UI**: Tlačítko pro aktualizaci jednotlivého balíčku přímo na řádku, klikací řazení sloupců (*Balíček*, *Zdroj*, *Stav*), kontextové menu na řádku a zobrazení verze v titulkové liště.
+- **Tauri v2**: Plná parita Fáze 2 (`v0.2.0`) – portable ukládání nastavení do `<složka-.exe>\settings-tauri.json` (fallback `%LOCALAPPDATA%\Winget-Updater\settings-tauri.json`) včetně obnovy velikosti/pozice okna, tlačítko pro aktualizaci jednotlivého balíčku, klikací řazení sloupců, kontextové menu na řádku, zobrazení verze v hlavičce a Rust unit testy (`settings.rs`).
+- **Architektura**: Zavedena sdílená pravidla v `AGENTS.md`, matice parity `FEATURES.md` a nasazovací skript `scripts/publish-local.ps1` pro fixní portable Release `.exe`.
+- **Testy**: 17 xUnit testů (WPF-UI) + 5 Rust unit testů (Tauri v2).
+
 ## [0.1.1] - 2026-12-13
 
 ### Opraveno
