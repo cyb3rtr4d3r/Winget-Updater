@@ -1,42 +1,45 @@
 # Winget-Updater
 
-Moderní desktopová UI/UX aplikace pro Windows 11 nad funkcí `winget upgrade`, postavená na **C# / .NET 10** a **WPF-UI (Fluent Design / Mica)**.
+Moderní desktopová UI/UX aplikace pro Windows 11 nad funkcí `winget upgrade`.
 
-## Aktuální stav (MVP implementováno)
+Repozitář obsahuje **dvě plnohodnotné varianty** vedle sebe pro přímé srovnání:
+1. **WPF-UI (.NET 10 / C#)** – nativní Windows 11 Fluent Design (Mica) v `src/WingetUpdater/`
+2. **Tauri v2 (Rust + React / TypeScript)** – lehká web-view varianta v `tauri-app/`
 
-Všechny plánované MVP funkce jsou implementovány, pokryty parser testy a ověřeny na reálném výstupu `winget`:
+## Implementované MVP funkce (obě varianty)
 
 - **Přehled dostupných aktualizací** z `winget upgrade` (název, ID, aktuální → nová verze, zdroj) včetně živého vyhledávání.
 - **Výběr balíčků pomocí checkboxů** (výchozí: vše vybráno, tlačítka *Vybrat vše / Zrušit výběr*) + hlavní tlačítko **Aktualizovat vše / vybrané (N)** a možnost operaci kdykoli **Zastavit**.
-- **Živý průběh aktualizace** – celkový progress bar s procenty, stavový odznak a indikátor u každého balíčku (*Připraveno / Ve frontě / Aktualizuje se… / Hotovo / Chyba / Zrušeno*) a rozbalitelný **živý log** s tlačítky *Kopírovat* a *Vymazat*.
+- **Živý průběh aktualizace** – celkový progress bar s procenty, stavový odznak u každého balíčku (*Připraveno / Ve frontě / Aktualizuje se… / Hotovo / Chyba / Zrušeno*) a rozbalitelný **živý log** s tlačítky *Kopírovat* a *Vymazat*.
 - **Přepínače chování**:
   - `--silent` (tichá instalace)
   - `--accept-package-agreements` (automatické přijetí licencí)
   - `--include-unknown` (zahrnutí balíčků s neznámou verzí, automaticky obnoví seznam)
 - **Souhrn výsledků** po dokončení (úspěšné / neúspěšné / zrušené) s tlačítkem **Zopakovat neúspěšné**.
-- **Nativní Windows 11 Fluent Design** (Mica efekt, automatické sledování systémového světlého/tmavého motivu + přepínač v titulkové liště).
+- **Světlý / tmavý motiv** (automaticky podle systému + ruční přepínač).
 
-## Architektura a build cache mimo Google Disk
+## Build cache mimo Google Disk
 
-Dočasné build výstupy (`bin/` a `obj/`) jsou přesměrovány pomocí [Directory.Build.props](Directory.Build.props) (`UseArtifactsOutput` + `ArtifactsPath`) na lokální disk do `%LOCALAPPDATA%\Winget-Updater-Build`. Složka projektu na Google Disku tak zůstává čistá a buildy jsou rychlé.
+Všechny dočasné build složky (`bin/`, `obj/`, `node_modules/`, `target/`, `dist/`) jsou přesměrovány na lokální NTFS disk do `%LOCALAPPDATA%\Winget-Updater-Build`, takže složka na Google Disku zůstává čistá a buildy jsou rychlé:
+
+- **.NET / WPF-UI:** [Directory.Build.props](Directory.Build.props) (`UseArtifactsOutput` + `ArtifactsPath`).
+- **Tauri v2:** [tauri-app/run-tauri.ps1](tauri-app/run-tauri.ps1) zrcadlí pouze zdrojáky do `%LOCALAPPDATA%\Winget-Updater-Build\tauri-work` a tam spouští `npm` a `cargo` (`target-dir` v `%LOCALAPPDATA%\Winget-Updater-Build\tauri-target`).
 
 ```text
 Winget-Updater/
-├── Directory.Build.props                 # Přesměrování bin/obj do %LOCALAPPDATA%\Winget-Updater-Build
-├── WingetUpdater.slnx                    # .NET 10 řešení
-├── src/WingetUpdater/
-│   ├── Models/                           # Datové modely (WingetPackage, UpgradeOptions, stavy)
-│   ├── Services/                         # WingetService + lokalizačně odolný WingetOutputParser
-│   ├── ViewModels/                       # MainViewModel, PackageItemViewModel (CommunityToolkit.Mvvm)
-│   ├── Converters/                       # Hodnotové konvertory pro UI
-│   └── Views/                            # MainWindow (WPF-UI FluentWindow)
-└── tests/WingetUpdater.Tests/            # xUnit testy parseru (EN/CZ výstup, ANSI/spinner znaky)
+├── Directory.Build.props                 # Přesměrování .NET bin/obj do %LOCALAPPDATA%\Winget-Updater-Build
+├── WingetUpdater.slnx                    # .NET 10 řešení (WPF-UI)
+├── src/WingetUpdater/                    # WPF-UI aplikace (Models, Services, ViewModels, Views)
+├── tests/WingetUpdater.Tests/            # xUnit testy parseru
+└── tauri-app/                            # Tauri v2 aplikace (React + TypeScript + Rust)
+    ├── run-tauri.ps1                     # Spouštěcí/build skript přes lokální C: cache
+    ├── src/                              # React + TypeScript UI
+    └── src-tauri/                        # Rust backend (winget.rs, parser.rs + unit testy)
 ```
 
 ## Spuštění a testy
 
-Požadavky: Windows 10/11 s nainstalovaným `winget` a **.NET 10 SDK**.
-
+### 1. WPF-UI varianta (.NET 10)
 ```powershell
 # Spuštění aplikace
 dotnet run --project src\WingetUpdater\WingetUpdater.csproj
@@ -48,7 +51,24 @@ dotnet test WingetUpdater.slnx
 dotnet build WingetUpdater.slnx -c Release
 ```
 
+### 2. Tauri v2 varianta (Rust + React)
+Požadavky: Node.js, Rust (`rustup`) a Visual Studio C++ Build Tools (MSVC linker).
+
+```powershell
+# Vývojové spuštění Tauri okna
+.\tauri-app\run-tauri.ps1 -Action dev
+
+# Build pouze frontendu (TypeScript + Vite)
+.\tauri-app\run-tauri.ps1 -Action build-frontend
+
+# Rust unit testy parseru
+.\tauri-app\run-tauri.ps1 -Action test-rust
+
+# Produkční Tauri build
+.\tauri-app\run-tauri.ps1 -Action build
+```
+
 ## Možná rozšíření do další fáze
 - Podpora ignorovaných / připnutých balíčků (`winget pin`).
 - Běh v system trayi a plánovaná kontrola aktualizací s Windows notifikacemi.
-- Jednosouborové publikování (`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true`) pro snadné spouštění z nabídky Start.
+- Jednosouborové publikování (`PublishSingleFile`) pro WPF-UI nebo MSI/NSIS instalátor pro Tauri.

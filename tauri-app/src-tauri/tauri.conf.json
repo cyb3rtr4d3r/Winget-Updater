@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Winget-Updater",
+  "version": "0.1.0",
+  "identifier": "com.cyb3rtr4d3r.winget-updater",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "C:/Users/Pavel/AppData/Local/Winget-Updater-Build/tauri-dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Winget-Updater (Tauri)",
+        "width": 1080,
+        "height": 740,
+        "minWidth": 820,
+        "minHeight": 560,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}
