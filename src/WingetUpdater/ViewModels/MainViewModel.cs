@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Data;
@@ -15,16 +16,43 @@ namespace WingetUpdater.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly IWingetService _wingetService;
+    private readonly ISettingsService _settingsService;
+    private readonly Action<string> _copyToClipboard;
     private readonly StringBuilder _logBuffer = new();
+    private AppSettings _settings;
     private CancellationTokenSource? _activeCts;
     private bool _suppressReloadOnOptionChange;
+    private bool _suppressSettingsSave;
 
-    public MainViewModel(IWingetService wingetService)
+    public MainViewModel(
+        IWingetService wingetService,
+        ISettingsService? settingsService = null,
+        Action<string>? copyToClipboard = null)
     {
         _wingetService = wingetService;
+        _settingsService = settingsService ?? new SettingsService();
+        _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
+        _settings = _settingsService.Load();
+
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
+
+        _suppressReloadOnOptionChange = true;
+        _suppressSettingsSave = true;
+        UseSilent = _settings.UseSilent;
+        AcceptPackageAgreements = _settings.AcceptPackageAgreements;
+        IncludeUnknown = _settings.IncludeUnknown;
+        SortColumn = string.IsNullOrWhiteSpace(_settings.SortColumn) ? "Name" : _settings.SortColumn;
+        SortDescending = _settings.SortDescending;
+        _suppressSettingsSave = false;
+        _suppressReloadOnOptionChange = false;
+
+        ApplySort();
     }
+
+    public AppSettings CurrentSettings => _settings;
+
+    public string AppVersionText { get; } = ResolveAppVersion();
 
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
@@ -92,6 +120,22 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isDarkTheme;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameSortIndicator))]
+    [NotifyPropertyChangedFor(nameof(SourceSortIndicator))]
+    [NotifyPropertyChangedFor(nameof(StatusSortIndicator))]
+    private string _sortColumn = "Name";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameSortIndicator))]
+    [NotifyPropertyChangedFor(nameof(SourceSortIndicator))]
+    [NotifyPropertyChangedFor(nameof(StatusSortIndicator))]
+    private bool _sortDescending;
+
+    public string NameSortIndicator => GetSortIndicator("Name");
+    public string SourceSortIndicator => GetSortIndicator("Source");
+    public string StatusSortIndicator => GetSortIndicator("Status");
+
     public bool IsBusy => IsLoading || IsUpdating;
 
     public bool CanInteractWithList => !IsLoading && !IsUpdating;
@@ -133,12 +177,87 @@ public sealed partial class MainViewModel : ObservableObject
         FilteredPackagesView.Refresh();
     }
 
+    partial void OnUseSilentChanged(bool value)
+    {
+        PersistOptions();
+    }
+
+    partial void OnAcceptPackageAgreementsChanged(bool value)
+    {
+        PersistOptions();
+    }
+
     partial void OnIncludeUnknownChanged(bool value)
     {
+        PersistOptions();
+
         if (!_suppressReloadOnOptionChange && !IsBusy)
         {
             _ = RefreshAsync();
         }
+    }
+
+    private string GetSortIndicator(string column)
+    {
+        if (!string.Equals(SortColumn, column, StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        return SortDescending ? " ▼" : " ▲";
+    }
+
+    private void ApplySort()
+    {
+        using (FilteredPackagesView.DeferRefresh())
+        {
+            FilteredPackagesView.SortDescriptions.Clear();
+            var direction = SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+            FilteredPackagesView.SortDescriptions.Add(new SortDescription(SortColumn, direction));
+
+            if (!string.Equals(SortColumn, nameof(PackageItemViewModel.Name), StringComparison.Ordinal))
+            {
+                FilteredPackagesView.SortDescriptions.Add(
+                    new SortDescription(nameof(PackageItemViewModel.Name), ListSortDirection.Ascending));
+            }
+        }
+    }
+
+    private void PersistOptions()
+    {
+        if (_suppressSettingsSave)
+        {
+            return;
+        }
+
+        _settings = _settings with
+        {
+            UseSilent = UseSilent,
+            AcceptPackageAgreements = AcceptPackageAgreements,
+            IncludeUnknown = IncludeUnknown,
+            SortColumn = SortColumn,
+            SortDescending = SortDescending
+        };
+
+        _settingsService.Save(_settings);
+    }
+
+    private static string ResolveAppVersion()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var infoVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            int plusIndex = infoVersion.IndexOf('+');
+            string clean = plusIndex >= 0 ? infoVersion[..plusIndex] : infoVersion;
+            return $"v{clean}";
+        }
+
+        var version = assembly.GetName().Version;
+        return version is null ? "v0.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
     }
 
     private bool FilterPackage(object obj)
@@ -287,6 +406,63 @@ public sealed partial class MainViewModel : ObservableObject
         await RunUpgradeBatchAsync(targets);
     }
 
+    [RelayCommand]
+    private async Task UpgradeSingleAsync(PackageItemViewModel? item)
+    {
+        if (item is null || IsBusy)
+        {
+            return;
+        }
+
+        await RunUpgradeBatchAsync([item]);
+    }
+
+    [RelayCommand]
+    private void SortBy(string? column)
+    {
+        if (string.IsNullOrWhiteSpace(column))
+        {
+            return;
+        }
+
+        if (string.Equals(SortColumn, column, StringComparison.Ordinal))
+        {
+            SortDescending = !SortDescending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortDescending = false;
+        }
+
+        ApplySort();
+        PersistOptions();
+    }
+
+    [RelayCommand]
+    private void CopyPackageId(PackageItemViewModel? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Id))
+        {
+            return;
+        }
+
+        _copyToClipboard(item.Id);
+        StatusMessage = $"ID '{item.Id}' zkopírováno do schránky.";
+    }
+
+    [RelayCommand]
+    private void CopyPackageName(PackageItemViewModel? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Name))
+        {
+            return;
+        }
+
+        _copyToClipboard(item.Name);
+        StatusMessage = $"Název '{item.Name}' zkopírován do schránky.";
+    }
+
     [RelayCommand(CanExecute = nameof(HasFailedPackages))]
     private async Task RetryFailedAsync()
     {
@@ -429,7 +605,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!string.IsNullOrEmpty(LogText))
         {
-            Clipboard.SetText(LogText);
+            _copyToClipboard(LogText);
             StatusMessage = "Log zkopírován do schránky.";
         }
     }
@@ -442,12 +618,48 @@ public sealed partial class MainViewModel : ObservableObject
             IsDarkTheme ? ApplicationTheme.Dark : ApplicationTheme.Light,
             WindowBackdropType.Mica,
             updateAccent: true);
+
+        _settings = _settings with
+        {
+            ThemePreference = IsDarkTheme ? "Dark" : "Light"
+        };
+        _settingsService.Save(_settings);
     }
 
     public void InitializeThemeState()
     {
         _suppressReloadOnOptionChange = true;
-        IsDarkTheme = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+        _suppressSettingsSave = true;
+
+        if (string.Equals(_settings.ThemePreference, "Dark", StringComparison.OrdinalIgnoreCase))
+        {
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, updateAccent: true);
+            IsDarkTheme = true;
+        }
+        else if (string.Equals(_settings.ThemePreference, "Light", StringComparison.OrdinalIgnoreCase))
+        {
+            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, updateAccent: true);
+            IsDarkTheme = false;
+        }
+        else
+        {
+            IsDarkTheme = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+        }
+
+        _suppressSettingsSave = false;
         _suppressReloadOnOptionChange = false;
+    }
+
+    public void SaveWindowPlacement(double width, double height, double left, double top, bool isMaximized)
+    {
+        _settings = _settings with
+        {
+            WindowWidth = width,
+            WindowHeight = height,
+            WindowLeft = left,
+            WindowTop = top,
+            IsWindowMaximized = isMaximized
+        };
+        _settingsService.Save(_settings);
     }
 }

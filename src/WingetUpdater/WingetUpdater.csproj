@@ -8,10 +8,16 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>WingetUpdater</AssemblyName>
     <RootNamespace>WingetUpdater</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Product>Winget-Updater</Product>
     <Description>Moderní desktopová aplikace pro správu aktualizací přes winget</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\app.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />

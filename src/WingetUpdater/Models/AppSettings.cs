@@ -1,0 +1,16 @@
+namespace WingetUpdater.Models;
+
+public sealed record AppSettings
+{
+    public bool UseSilent { get; init; } = true;
+    public bool AcceptPackageAgreements { get; init; } = true;
+    public bool IncludeUnknown { get; init; }
+    public string ThemePreference { get; init; } = "System";
+    public double? WindowWidth { get; init; }
+    public double? WindowHeight { get; init; }
+    public double? WindowLeft { get; init; }
+    public double? WindowTop { get; init; }
+    public bool IsWindowMaximized { get; init; }
+    public string SortColumn { get; init; } = "Name";
+    public bool SortDescending { get; init; }
+}

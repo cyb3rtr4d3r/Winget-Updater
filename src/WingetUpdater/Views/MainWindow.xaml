@@ -7,6 +7,7 @@
                  xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
                  mc:Ignorable="d"
                  Title="Winget-Updater"
+                 Icon="pack://application:,,,/Assets/app.ico"
                  Width="1080"
                  Height="740"
                  MinWidth="820"
@@ -28,16 +29,23 @@
                      Title="Winget-Updater"
                      Height="44">
             <ui:TitleBar.Icon>
-                <ui:SymbolIcon Symbol="ArrowSync24" />
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app.png" Width="20" Height="20" />
             </ui:TitleBar.Icon>
             <ui:TitleBar.TrailingContent>
-                <ui:Button Command="{Binding ToggleThemeCommand}"
-                           Appearance="Transparent"
-                           ToolTip="Přepnout světlý / tmavý motiv"
-                           Margin="0,0,8,0"
-                           Padding="8,4">
-                    <ui:SymbolIcon Symbol="DarkTheme24" FontSize="16" />
-                </ui:Button>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding AppVersionText}"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <ui:Button Command="{Binding ToggleThemeCommand}"
+                               Appearance="Transparent"
+                               ToolTip="Přepnout světlý / tmavý motiv"
+                               Margin="0,0,8,0"
+                               Padding="8,4">
+                        <ui:SymbolIcon Symbol="DarkTheme24" FontSize="16" />
+                    </ui:Button>
+                </StackPanel>
             </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
@@ -291,20 +299,59 @@
                     <Border Grid.Row="0"
                             BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,0,0,1"
-                            Padding="14,10">
+                            Padding="14,6">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="36" />
                                 <ColumnDefinition Width="2.4*" />
                                 <ColumnDefinition Width="1.5*" />
                                 <ColumnDefinition Width="90" />
-                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="40" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="1" Text="Balíček" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="2" Text="Verze (aktuální → nová)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="3" Text="Zdroj" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="4" Text="Stav" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" />
+                            <ui:Button Grid.Column="1"
+                                       Command="{Binding SortByCommand}"
+                                       CommandParameter="Name"
+                                       Appearance="Transparent"
+                                       HorizontalAlignment="Left"
+                                       Padding="0,4,8,4"
+                                       ToolTip="Seřadit podle názvu balíčku">
+                                <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <Run Text="Balíček" /><Run Text="{Binding NameSortIndicator, Mode=OneWay}" />
+                                </TextBlock>
+                            </ui:Button>
+
+                            <TextBlock Grid.Column="2"
+                                       Text="Verze (aktuální → nová)"
+                                       FontWeight="SemiBold"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                            <ui:Button Grid.Column="3"
+                                       Command="{Binding SortByCommand}"
+                                       CommandParameter="Source"
+                                       Appearance="Transparent"
+                                       HorizontalAlignment="Left"
+                                       Padding="0,4,8,4"
+                                       ToolTip="Seřadit podle zdroje">
+                                <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <Run Text="Zdroj" /><Run Text="{Binding SourceSortIndicator, Mode=OneWay}" />
+                                </TextBlock>
+                            </ui:Button>
+
+                            <ui:Button Grid.Column="4"
+                                       Command="{Binding SortByCommand}"
+                                       CommandParameter="Status"
+                                       Appearance="Transparent"
+                                       HorizontalAlignment="Right"
+                                       Padding="8,4,0,4"
+                                       ToolTip="Seřadit podle stavu">
+                                <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <Run Text="Stav" /><Run Text="{Binding StatusSortIndicator, Mode=OneWay}" />
+                                </TextBlock>
+                            </ui:Button>
                         </Grid>
                     </Border>
 
@@ -328,13 +375,43 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:PackageItemViewModel}">
-                                <Grid>
+                                <Grid Background="Transparent"
+                                      Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListView}}">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Aktualizovat tento balíček"
+                                                      Command="{Binding PlacementTarget.Tag.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}"
+                                                      IsEnabled="{Binding PlacementTarget.Tag.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                                <MenuItem.Icon>
+                                                    <ui:SymbolIcon Symbol="ArrowDownload20" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <Separator />
+                                            <MenuItem Header="Kopírovat ID balíčku"
+                                                      Command="{Binding PlacementTarget.Tag.CopyPackageIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Icon>
+                                                    <ui:SymbolIcon Symbol="Copy20" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Kopírovat název balíčku"
+                                                      Command="{Binding PlacementTarget.Tag.CopyPackageNameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Icon>
+                                                    <ui:SymbolIcon Symbol="ClipboardTextLtr20" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="36" />
                                         <ColumnDefinition Width="2.4*" />
                                         <ColumnDefinition Width="1.5*" />
                                         <ColumnDefinition Width="90" />
-                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="40" />
                                     </Grid.ColumnDefinitions>
 
                                     <CheckBox Grid.Column="0"
@@ -411,6 +488,18 @@
                                                        FontWeight="SemiBold" />
                                         </Border>
                                     </StackPanel>
+
+                                    <ui:Button Grid.Column="5"
+                                               Command="{Binding DataContext.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               CommandParameter="{Binding}"
+                                               IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               Appearance="Transparent"
+                                               ToolTip="Aktualizovat pouze tento balíček"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Padding="6,5">
+                                        <ui:SymbolIcon Symbol="ArrowDownload20" FontSize="14" />
+                                    </ui:Button>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
