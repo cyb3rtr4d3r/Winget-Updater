@@ -1,0 +1,15 @@
+# Build results (also redirected to %LOCALAPPDATA%\Winget-Updater-Build)
+bin/
+obj/
+publish/
+
+# IDE & editor files
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# Test results
+TestResults/
+*.trx

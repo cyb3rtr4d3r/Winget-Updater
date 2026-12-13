@@ -1,0 +1,99 @@
+using WingetUpdater.Services;
+using Xunit;
+
+namespace WingetUpdater.Tests;
+
+public class WingetOutputParserTests
+{
+    [Fact]
+    public void ParseUpgradeList_EnglishRealOutput_ParsesAllPackagesAccurately()
+    {
+        const string sample = """
+            Name                                                               Id                                Version         Available       Source
+            -------------------------------------------------------------------------------------------------------------------------------------------
+            7-Zip 25.01 (x64)                                                  7zip.7zip                         25.01           26.06           winget
+            Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33816 Microsoft.VCRedist.2015+.x64      14.40.33816.0   14.52.37029.0   winget
+            Python Launcher                                                    Python.Launcher                   < 3.14.7        3.15.3          winget
+            Zoom                                                               Zoom.Zoom.EXE                     5.9.3 (3169)    7.2.5 (51704)   winget
+            4 upgrades available.
+            """;
+
+        var packages = WingetOutputParser.ParseUpgradeList(sample);
+
+        Assert.Equal(4, packages.Count);
+
+        Assert.Equal("7-Zip 25.01 (x64)", packages[0].Name);
+        Assert.Equal("7zip.7zip", packages[0].Id);
+        Assert.Equal("25.01", packages[0].CurrentVersion);
+        Assert.Equal("26.06", packages[0].AvailableVersion);
+        Assert.Equal("winget", packages[0].Source);
+
+        Assert.Equal("Python.Launcher", packages[2].Id);
+        Assert.Equal("< 3.14.7", packages[2].CurrentVersion);
+        Assert.Equal("3.15.3", packages[2].AvailableVersion);
+
+        Assert.Equal("Zoom.Zoom.EXE", packages[3].Id);
+        Assert.Equal("5.9.3 (3169)", packages[3].CurrentVersion);
+        Assert.Equal("7.2.5 (51704)", packages[3].AvailableVersion);
+    }
+
+    [Fact]
+    public void ParseUpgradeList_CzechLocalizedHeaders_ParsesSingleSpaceAvailableHeader()
+    {
+        const string sample = """
+            Název                    ID                  Verze       K dispozici   Zdroj
+            -----------------------------------------------------------------------------
+            VLC media player         VideoLAN.VLC        3.0.23      3.0.24        winget
+            Bitwarden                Bitwarden.Bitwarden 2026.7.0    2026.11.1     winget
+            2 dostupných aktualizací.
+            """;
+
+        var packages = WingetOutputParser.ParseUpgradeList(sample);
+
+        Assert.Equal(2, packages.Count);
+        Assert.Equal("VLC media player", packages[0].Name);
+        Assert.Equal("VideoLAN.VLC", packages[0].Id);
+        Assert.Equal("3.0.23", packages[0].CurrentVersion);
+        Assert.Equal("3.0.24", packages[0].AvailableVersion);
+        Assert.Equal("winget", packages[0].Source);
+    }
+
+    [Fact]
+    public void ParseUpgradeList_WithSpinnersAndAnsiCodes_StripsNoiseAndParsesTable()
+    {
+        string sample =
+            "\x1B[32m-\r\\\r|\r/\r\x1B[0m\n" +
+            "Name                Id                  Version   Available  Source\n" +
+            "-------------------------------------------------------------------\n" +
+            "Obsidian            Obsidian.Obsidian   1.8.4     1.15.1     winget\n" +
+            "\n" +
+            "The following packages have an upgrade available, but require explicit targeting:\n" +
+            "Name                Id                  Version   Available  Source\n" +
+            "-------------------------------------------------------------------\n" +
+            "SomeExplicitApp     Some.Explicit       1.0       2.0        winget\n";
+
+        var packages = WingetOutputParser.ParseUpgradeList(sample);
+
+        Assert.Single(packages);
+        Assert.Equal("Obsidian.Obsidian", packages[0].Id);
+    }
+
+    [Fact]
+    public void ParseUpgradeList_NoUpgrades_ReturnsEmptyList()
+    {
+        const string sample = "No installed package found matching input criteria.";
+
+        var packages = WingetOutputParser.ParseUpgradeList(sample);
+
+        Assert.Empty(packages);
+    }
+
+    [Fact]
+    public void IsNoisyProgressLine_DetectsSpinnerAndBlockBars()
+    {
+        Assert.True(WingetOutputParser.IsNoisyProgressLine("   "));
+        Assert.True(WingetOutputParser.IsNoisyProgressLine("  /  "));
+        Assert.True(WingetOutputParser.IsNoisyProgressLine("  ██████████████░░░░░░░░  12.4 MB / 45.0 MB"));
+        Assert.False(WingetOutputParser.IsNoisyProgressLine("Successfully installed"));
+    }
+}
