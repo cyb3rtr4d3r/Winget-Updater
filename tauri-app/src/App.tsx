@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import appIcon from "./assets/app-icon.png";
 import {
   ArrowDown,
   ArrowUp,
@@ -523,9 +524,7 @@ export default function App() {
     <div className="app-shell">
       <header className="top-bar">
         <div className="title-group">
-          <div className="brand-dot">
-            <RefreshCw size={18} />
-          </div>
+          <img src={appIcon} alt="Winget-Updater" className="app-logo" />
           <div>
             <div className="title-row">
               <h1>Winget-Updater</h1>
