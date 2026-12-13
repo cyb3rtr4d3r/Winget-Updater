@@ -10,6 +10,8 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
+  History,
   Loader2,
   Moon,
   Pin,
@@ -21,9 +23,11 @@ import {
   Sun,
   Terminal,
   Trash2,
+  X,
 } from "lucide-react";
 import type {
   AppSettings,
+  AuditLogEntry,
   PackageRow,
   PackageStatus,
   PackageUpgradeResult,
@@ -51,6 +55,42 @@ const STATUS_ORDER: Record<PackageStatus, number> = {
   succeeded: 5,
 };
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  upgrade: "Aktualizace",
+  pin: "Připnutí",
+  unpin: "Odepnutí",
+};
+
+const AUDIT_STATUS_LABELS: Record<string, string> = {
+  succeeded: "Úspěšné",
+  failed: "Neúspěšné",
+  cancelled: "Zrušené",
+};
+
+type HistoryStatusFilter = "all" | "succeeded" | "failed" | "cancelled";
+
+function formatLocalTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("cs-CZ", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const mins = Math.floor(ms / 60_000);
+  const secs = Math.round((ms % 60_000) / 1000);
+  return `${mins} m ${secs} s`;
+}
+
 function resolveTheme(pref: ThemePreference): "dark" | "light" {
   if (pref === "Dark") return "dark";
   if (pref === "Light") return "light";
@@ -58,7 +98,7 @@ function resolveTheme(pref: ThemePreference): "dark" | "light" {
 }
 
 export default function App() {
-  const [appVersion, setAppVersion] = useState("0.3.0");
+  const [appVersion, setAppVersion] = useState("0.4.0");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [themePref, setThemePref] = useState<ThemePreference>("System");
@@ -97,6 +137,14 @@ export default function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const logRef = useRef<HTMLPreElement | null>(null);
   const cancelRequestedRef = useRef(false);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState<AuditLogEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatusFilter, setHistoryStatusFilter] =
+    useState<HistoryStatusFilter>("all");
 
   const effectiveTheme = resolveTheme(themePref);
 
@@ -189,6 +237,65 @@ export default function App() {
       window.removeEventListener("keydown", onKey);
     };
   }, [contextMenu]);
+
+  // Close history modal on Escape
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHistoryOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [historyOpen]);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const entries = await invoke<AuditLogEntry[]>("get_audit_log");
+      setHistoryEntries(entries);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  const openHistoryModal = async () => {
+    setHistoryOpen(true);
+    await loadHistory();
+  };
+
+  const handleOpenAuditLogFile = async () => {
+    try {
+      await invoke<string>("open_audit_log_file");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg);
+    }
+  };
+
+  const filteredHistoryEntries = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return historyEntries.filter((entry) => {
+      if (
+        historyStatusFilter !== "all" &&
+        entry.status !== historyStatusFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        entry.packageName.toLowerCase().includes(q) ||
+        entry.packageId.toLowerCase().includes(q) ||
+        entry.source.toLowerCase().includes(q) ||
+        entry.variant.toLowerCase().includes(q) ||
+        entry.action.toLowerCase().includes(q) ||
+        (entry.errorMessage?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [historyEntries, historySearch, historyStatusFilter]);
 
   const loadUpgrades = useCallback(
     async (includeUnknown: boolean) => {
@@ -323,6 +430,7 @@ export default function App() {
         await invoke("unpin_package", {
           id: pkg.id,
           source: pkg.source || null,
+          packageName: pkg.name,
         });
         setPackages((prev) =>
           prev.map((p) =>
@@ -336,6 +444,7 @@ export default function App() {
         await invoke("pin_package", {
           id: pkg.id,
           source: pkg.source || null,
+          packageName: pkg.name,
         });
         setPackages((prev) =>
           prev.map((p) =>
@@ -390,6 +499,22 @@ export default function App() {
               : p
           )
         );
+        void invoke("record_audit_entry", {
+          entry: {
+            timestamp: "",
+            variant: "tauri",
+            action: "upgrade",
+            packageId: pkg.id,
+            packageName: pkg.name,
+            fromVersion: pkg.currentVersion,
+            toVersion: pkg.availableVersion,
+            source: pkg.source || "winget",
+            status: "cancelled",
+            exitCode: -1,
+            durationMs: 0,
+            errorMessage: "Zrušeno uživatelem",
+          },
+        }).catch(() => {});
         continue;
       }
 
@@ -564,6 +689,15 @@ export default function App() {
           >
             <RefreshCw size={15} className={isLoading ? "spin" : ""} />
             Obnovit
+          </button>
+
+          <button
+            className="btn btn-secondary"
+            title="Zobrazit historii aktualizací (audit log)"
+            onClick={() => void openHistoryModal()}
+          >
+            <History size={15} />
+            Historie
           </button>
 
           {!isUpdating ? (
@@ -890,6 +1024,215 @@ export default function App() {
           >
             <Copy size={14} /> Kopírovat název balíčku
           </button>
+        </div>
+      )}
+
+      {historyOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setHistoryOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Historie aktualizací"
+        >
+          <div
+            className="modal-dialog card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div className="modal-title-group">
+                <History size={18} />
+                <h2>Historie aktualizací</h2>
+                <span className="count-pill">
+                  {filteredHistoryEntries.length} / {historyEntries.length}
+                </span>
+              </div>
+
+              <div className="modal-header-actions">
+                <button
+                  className="btn btn-secondary"
+                  disabled={historyLoading}
+                  onClick={() => void loadHistory()}
+                >
+                  <RefreshCw size={14} className={historyLoading ? "spin" : ""} />
+                  Obnovit
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => void handleOpenAuditLogFile()}
+                >
+                  <ExternalLink size={14} />
+                  Otevřít soubor logu
+                </button>
+                <button
+                  className="btn btn-icon"
+                  title="Zavřít"
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="modal-toolbar">
+              <div className="search-box modal-search-box">
+                <Search size={15} />
+                <input
+                  type="text"
+                  placeholder="Filtrovat podle balíčku, ID, varianty nebo chyby…"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                />
+              </div>
+
+              <div className="history-filter-pills">
+                {(
+                  [
+                    ["all", "Vše"],
+                    ["succeeded", "Úspěšné"],
+                    ["failed", "Neúspěšné"],
+                    ["cancelled", "Zrušené"],
+                  ] as [HistoryStatusFilter, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    className={`filter-pill${
+                      historyStatusFilter === value ? " filter-pill-active" : ""
+                    }`}
+                    onClick={() => setHistoryStatusFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {historyError && (
+              <div className="modal-error">
+                <strong>Chyba při načítání historie:</strong> {historyError}
+              </div>
+            )}
+
+            <div className="history-table-head">
+              <span>Čas</span>
+              <span>Akce</span>
+              <span>Balíček</span>
+              <span>Verze</span>
+              <span>Varianta</span>
+              <span className="align-right">Stav</span>
+              <span className="align-right">Trvání</span>
+            </div>
+
+            <div className="history-table-body">
+              {historyLoading && historyEntries.length === 0 ? (
+                <div className="empty-state">
+                  <Loader2 size={32} className="spin" />
+                  <p>Načítám historii aktualizací…</p>
+                </div>
+              ) : filteredHistoryEntries.length === 0 ? (
+                <div className="empty-state">
+                  <History size={38} />
+                  <h2>
+                    {historyEntries.length === 0
+                      ? "Historie je zatím prázdná"
+                      : "Žádné záznamy neodpovídají filtru"}
+                  </h2>
+                  <p>
+                    {historyEntries.length === 0
+                      ? "Jakmile provedete aktualizaci nebo připnutí balíčku, záznam se uloží do audit-log.jsonl."
+                      : "Zkuste upravit hledaný text nebo vybraný filtr stavu."}
+                  </p>
+                </div>
+              ) : (
+                filteredHistoryEntries.map((entry, idx) => (
+                  <div
+                    className="history-row"
+                    key={`${entry.timestamp}-${entry.packageId}-${idx}`}
+                    title={entry.errorMessage ?? undefined}
+                  >
+                    <span className="history-ts">
+                      {formatLocalTimestamp(entry.timestamp)}
+                    </span>
+
+                    <span>
+                      <span className={`action-badge action-${entry.action}`}>
+                        {AUDIT_ACTION_LABELS[entry.action] ?? entry.action}
+                      </span>
+                    </span>
+
+                    <div className="pkg-info">
+                      <div className="pkg-name" title={entry.packageName}>
+                        {entry.packageName}
+                      </div>
+                      <div className="pkg-id" title={entry.packageId}>
+                        {entry.packageId}
+                      </div>
+                      {entry.errorMessage && (
+                        <div
+                          className="history-error-note"
+                          title={entry.errorMessage}
+                        >
+                          {entry.errorMessage}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pkg-versions">
+                      {entry.fromVersion || entry.toVersion ? (
+                        <>
+                          <span className="ver-old">
+                            {entry.fromVersion ?? "?"}
+                          </span>
+                          <span className="ver-arrow">→</span>
+                          <span className="ver-new">
+                            {entry.toVersion ?? "?"}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="ver-old">—</span>
+                      )}
+                    </div>
+
+                    <span>
+                      <span className={`variant-pill variant-${entry.variant}`}>
+                        {entry.variant}
+                      </span>
+                    </span>
+
+                    <div
+                      className="status-cell"
+                      title={
+                        entry.errorMessage
+                          ? `${entry.errorMessage} (kód ${entry.exitCode})`
+                          : `Kód ${entry.exitCode}`
+                      }
+                    >
+                      <span className={`status-badge status-${entry.status}`}>
+                        {AUDIT_STATUS_LABELS[entry.status] ?? entry.status}
+                      </span>
+                    </div>
+
+                    <span className="history-duration align-right">
+                      {formatDuration(entry.durationMs)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <span className="subtitle">
+                Sdílený audit log (<code>audit-log.jsonl</code>) pro WPF-UI i
+                Tauri v2
+              </span>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setHistoryOpen(false)}
+              >
+                Zavřít
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

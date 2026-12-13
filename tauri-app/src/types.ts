@@ -51,3 +51,22 @@ export interface AppSettings {
   sortDescending: boolean;
   showPinned: boolean;
 }
+
+export type AuditAction = "upgrade" | "pin" | "unpin";
+export type AuditStatus = "succeeded" | "failed" | "cancelled";
+export type AuditVariant = "wpf" | "tauri";
+
+export interface AuditLogEntry {
+  timestamp: string;
+  variant: AuditVariant | string;
+  action: AuditAction | string;
+  packageId: string;
+  packageName: string;
+  fromVersion: string | null;
+  toVersion: string | null;
+  source: string;
+  status: AuditStatus | string;
+  exitCode: number;
+  durationMs: number;
+  errorMessage: string | null;
+}

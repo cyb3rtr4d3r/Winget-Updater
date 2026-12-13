@@ -1,3 +1,4 @@
+use crate::audit::{self, AuditLogEntry, VARIANT_TAURI};
 use crate::parser::{
     is_noisy_progress_line, parse_pin_list, parse_upgrade_list, sanitize_line, WingetPackage,
     WingetPin,
@@ -5,7 +6,9 @@ use crate::parser::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -35,6 +38,7 @@ pub struct PackageUpgradeResult {
 #[derive(Default)]
 pub struct ProcessState {
     pub active_pid: Arc<Mutex<Option<u32>>>,
+    pub cancelled: Arc<AtomicBool>,
 }
 
 fn emit_log(app: &AppHandle, message: &str) {
@@ -130,7 +134,19 @@ pub async fn pin_package(
     app: &AppHandle,
     id: String,
     source: Option<String>,
+    package_name: Option<String>,
 ) -> Result<(), String> {
+    let started = Instant::now();
+    let source_str = source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("winget")
+        .to_string();
+    let display_name = package_name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| id.clone());
+
     let mut args = vec![
         "pin".to_string(),
         "add".to_string(),
@@ -148,10 +164,27 @@ pub async fn pin_package(
 
     emit_log(app, &format!("> winget {}", args.join(" ")));
 
-    let output = build_winget_command(&args)
-        .output()
-        .await
-        .map_err(|e| format!("Nepodařilo se spustit winget pin add: {e}"))?;
+    let output = match build_winget_command(&args).output().await {
+        Ok(out) => out,
+        Err(e) => {
+            let err = format!("Nepodařilo se spustit winget pin add: {e}");
+            let _ = audit::append_entry(&AuditLogEntry {
+                timestamp: audit::now_utc_iso(),
+                variant: VARIANT_TAURI.to_string(),
+                action: "pin".to_string(),
+                package_id: id,
+                package_name: display_name,
+                from_version: None,
+                to_version: None,
+                source: source_str,
+                status: "failed".to_string(),
+                exit_code: -1,
+                duration_ms: started.elapsed().as_millis() as u64,
+                error_message: Some(err.clone()),
+            });
+            return Err(err);
+        }
+    };
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -162,12 +195,42 @@ pub async fn pin_package(
         }
     }
 
+    let duration_ms = started.elapsed().as_millis() as u64;
     if output.status.success() {
         emit_log(app, &format!("📌 Balíček {id} byl připnut (ignorován)."));
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "pin".to_string(),
+            package_id: id,
+            package_name: display_name,
+            from_version: None,
+            to_version: None,
+            source: source_str,
+            status: "succeeded".to_string(),
+            exit_code: 0,
+            duration_ms,
+            error_message: None,
+        });
         Ok(())
     } else {
         let code = output.status.code().unwrap_or(-1);
-        Err(format!("Nepodařilo se připnout balíček {id} (kód {code})."))
+        let err = format!("Nepodařilo se připnout balíček {id} (kód {code}).");
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "pin".to_string(),
+            package_id: id,
+            package_name: display_name,
+            from_version: None,
+            to_version: None,
+            source: source_str,
+            status: "failed".to_string(),
+            exit_code: code,
+            duration_ms,
+            error_message: Some(err.clone()),
+        });
+        Err(err)
     }
 }
 
@@ -175,7 +238,19 @@ pub async fn unpin_package(
     app: &AppHandle,
     id: String,
     source: Option<String>,
+    package_name: Option<String>,
 ) -> Result<(), String> {
+    let started = Instant::now();
+    let source_str = source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("winget")
+        .to_string();
+    let display_name = package_name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| id.clone());
+
     let mut args = vec![
         "pin".to_string(),
         "remove".to_string(),
@@ -193,10 +268,27 @@ pub async fn unpin_package(
 
     emit_log(app, &format!("> winget {}", args.join(" ")));
 
-    let output = build_winget_command(&args)
-        .output()
-        .await
-        .map_err(|e| format!("Nepodařilo se spustit winget pin remove: {e}"))?;
+    let output = match build_winget_command(&args).output().await {
+        Ok(out) => out,
+        Err(e) => {
+            let err = format!("Nepodařilo se spustit winget pin remove: {e}");
+            let _ = audit::append_entry(&AuditLogEntry {
+                timestamp: audit::now_utc_iso(),
+                variant: VARIANT_TAURI.to_string(),
+                action: "unpin".to_string(),
+                package_id: id,
+                package_name: display_name,
+                from_version: None,
+                to_version: None,
+                source: source_str,
+                status: "failed".to_string(),
+                exit_code: -1,
+                duration_ms: started.elapsed().as_millis() as u64,
+                error_message: Some(err.clone()),
+            });
+            return Err(err);
+        }
+    };
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -207,12 +299,42 @@ pub async fn unpin_package(
         }
     }
 
+    let duration_ms = started.elapsed().as_millis() as u64;
     if output.status.success() {
         emit_log(app, &format!("✓ Připnutí balíčku {id} bylo odebráno."));
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "unpin".to_string(),
+            package_id: id,
+            package_name: display_name,
+            from_version: None,
+            to_version: None,
+            source: source_str,
+            status: "succeeded".to_string(),
+            exit_code: 0,
+            duration_ms,
+            error_message: None,
+        });
         Ok(())
     } else {
         let code = output.status.code().unwrap_or(-1);
-        Err(format!("Nepodařilo se odepnout balíček {id} (kód {code})."))
+        let err = format!("Nepodařilo se odepnout balíček {id} (kód {code}).");
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "unpin".to_string(),
+            package_id: id,
+            package_name: display_name,
+            from_version: None,
+            to_version: None,
+            source: source_str,
+            status: "failed".to_string(),
+            exit_code: code,
+            duration_ms,
+            error_message: Some(err.clone()),
+        });
+        Err(err)
     }
 }
 
@@ -222,6 +344,14 @@ pub async fn upgrade_package(
     pkg: WingetPackage,
     options: UpgradeOptions,
 ) -> Result<PackageUpgradeResult, String> {
+    state.cancelled.store(false, Ordering::SeqCst);
+    let started = Instant::now();
+    let source_str = if pkg.source.trim().is_empty() {
+        "winget".to_string()
+    } else {
+        pkg.source.clone()
+    };
+
     let mut args = vec![
         "upgrade".to_string(),
         "--id".to_string(),
@@ -255,9 +385,27 @@ pub async fn upgrade_package(
     );
     emit_log(app, &format!("> winget {}", args.join(" ")));
 
-    let mut child = build_winget_command(&args)
-        .spawn()
-        .map_err(|e| format!("Nepodařilo se spustit winget: {e}"))?;
+    let mut child = match build_winget_command(&args).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            let err = format!("Nepodařilo se spustit winget: {e}");
+            let _ = audit::append_entry(&AuditLogEntry {
+                timestamp: audit::now_utc_iso(),
+                variant: VARIANT_TAURI.to_string(),
+                action: "upgrade".to_string(),
+                package_id: pkg.id.clone(),
+                package_name: pkg.name.clone(),
+                from_version: Some(pkg.current_version.clone()),
+                to_version: Some(pkg.available_version.clone()),
+                source: source_str,
+                status: "failed".to_string(),
+                exit_code: -1,
+                duration_ms: started.elapsed().as_millis() as u64,
+                error_message: Some(err.clone()),
+            });
+            return Err(err);
+        }
+    };
 
     {
         let mut pid_guard = state.active_pid.lock().await;
@@ -298,10 +446,31 @@ pub async fn upgrade_package(
         }
     });
 
-    let status = child
-        .wait()
-        .await
-        .map_err(|e| format!("Chyba při čekání na proces winget: {e}"))?;
+    let status = match child.wait().await {
+        Ok(s) => s,
+        Err(e) => {
+            {
+                let mut pid_guard = state.active_pid.lock().await;
+                *pid_guard = None;
+            }
+            let err = format!("Chyba při čekání na proces winget: {e}");
+            let _ = audit::append_entry(&AuditLogEntry {
+                timestamp: audit::now_utc_iso(),
+                variant: VARIANT_TAURI.to_string(),
+                action: "upgrade".to_string(),
+                package_id: pkg.id.clone(),
+                package_name: pkg.name.clone(),
+                from_version: Some(pkg.current_version.clone()),
+                to_version: Some(pkg.available_version.clone()),
+                source: source_str,
+                status: "failed".to_string(),
+                exit_code: -1,
+                duration_ms: started.elapsed().as_millis() as u64,
+                error_message: Some(err.clone()),
+            });
+            return Err(err);
+        }
+    };
 
     let _ = tokio::join!(stdout_task, stderr_task);
 
@@ -311,8 +480,48 @@ pub async fn upgrade_package(
     }
 
     let exit_code = status.code().unwrap_or(-1);
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let was_cancelled = state.cancelled.load(Ordering::SeqCst);
+
+    if was_cancelled {
+        let cancel_msg = "Zrušeno uživatelem".to_string();
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "upgrade".to_string(),
+            package_id: pkg.id.clone(),
+            package_name: pkg.name.clone(),
+            from_version: Some(pkg.current_version.clone()),
+            to_version: Some(pkg.available_version.clone()),
+            source: source_str,
+            status: "cancelled".to_string(),
+            exit_code,
+            duration_ms,
+            error_message: Some(cancel_msg.clone()),
+        });
+        return Ok(PackageUpgradeResult {
+            success: false,
+            exit_code,
+            error_message: Some(cancel_msg),
+        });
+    }
+
     if exit_code == 0 {
         emit_log(app, &format!("✓ {} úspěšně aktualizováno.", pkg.name));
+        let _ = audit::append_entry(&AuditLogEntry {
+            timestamp: audit::now_utc_iso(),
+            variant: VARIANT_TAURI.to_string(),
+            action: "upgrade".to_string(),
+            package_id: pkg.id.clone(),
+            package_name: pkg.name.clone(),
+            from_version: Some(pkg.current_version.clone()),
+            to_version: Some(pkg.available_version.clone()),
+            source: source_str,
+            status: "succeeded".to_string(),
+            exit_code: 0,
+            duration_ms,
+            error_message: None,
+        });
         return Ok(PackageUpgradeResult {
             success: true,
             exit_code: 0,
@@ -332,6 +541,21 @@ pub async fn upgrade_package(
         &format!("✗ {} selhalo (kód {exit_code}): {error_message}", pkg.name),
     );
 
+    let _ = audit::append_entry(&AuditLogEntry {
+        timestamp: audit::now_utc_iso(),
+        variant: VARIANT_TAURI.to_string(),
+        action: "upgrade".to_string(),
+        package_id: pkg.id.clone(),
+        package_name: pkg.name.clone(),
+        from_version: Some(pkg.current_version.clone()),
+        to_version: Some(pkg.available_version.clone()),
+        source: source_str,
+        status: "failed".to_string(),
+        exit_code,
+        duration_ms,
+        error_message: Some(error_message.clone()),
+    });
+
     Ok(PackageUpgradeResult {
         success: false,
         exit_code,
@@ -340,6 +564,7 @@ pub async fn upgrade_package(
 }
 
 pub async fn cancel_active_process(state: &ProcessState) -> Result<(), String> {
+    state.cancelled.store(true, Ordering::SeqCst);
     let pid_opt = { *state.active_pid.lock().await };
     if let Some(pid) = pid_opt {
         #[cfg(windows)]

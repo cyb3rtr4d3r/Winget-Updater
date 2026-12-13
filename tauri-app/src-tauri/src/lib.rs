@@ -1,7 +1,9 @@
+mod audit;
 mod parser;
 mod settings;
 mod winget;
 
+use audit::AuditLogEntry;
 use parser::WingetPackage;
 use settings::AppSettings;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, WindowEvent};
@@ -35,8 +37,9 @@ async fn pin_package(
     app: AppHandle,
     id: String,
     source: Option<String>,
+    package_name: Option<String>,
 ) -> Result<(), String> {
-    winget::pin_package(&app, id, source).await
+    winget::pin_package(&app, id, source, package_name).await
 }
 
 #[tauri::command]
@@ -44,8 +47,30 @@ async fn unpin_package(
     app: AppHandle,
     id: String,
     source: Option<String>,
+    package_name: Option<String>,
 ) -> Result<(), String> {
-    winget::unpin_package(&app, id, source).await
+    winget::unpin_package(&app, id, source, package_name).await
+}
+
+#[tauri::command]
+fn get_audit_log() -> Vec<AuditLogEntry> {
+    audit::read_entries()
+}
+
+#[tauri::command]
+fn open_audit_log_file() -> Result<String, String> {
+    audit::open_log_file()
+}
+
+#[tauri::command]
+fn record_audit_entry(mut entry: AuditLogEntry) -> Result<(), String> {
+    if entry.timestamp.trim().is_empty() {
+        entry.timestamp = audit::now_utc_iso();
+    }
+    if entry.variant.trim().is_empty() {
+        entry.variant = audit::VARIANT_TAURI.to_string();
+    }
+    audit::append_entry(&entry).map(|_| ())
 }
 
 #[tauri::command]
@@ -129,6 +154,9 @@ pub fn run() {
             cancel_operation,
             pin_package,
             unpin_package,
+            get_audit_log,
+            open_audit_log_file,
+            record_audit_entry,
             load_settings,
             save_settings,
             get_app_version
