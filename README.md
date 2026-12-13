@@ -76,4 +76,4 @@ Požadavky: Node.js, Rust (`rustup`) a Visual Studio C++ Build Tools (MSVC linke
 ## Vývojové konvence (monorepo)
 - **Jedna hlavní větev `main`:** Obě varianty se vyvíjejí na větvi `main` v oddělených složkách (`src/` + `tests/` vs. `tauri-app/`), bez přepínání větví ve sdíleném workspace.
 - **Scoped commity:** Každý vývojový proud přidává do commitu jen své soubory (`git add src/ tests/` nebo `git add tauri-app/`) a používá prefix `feat(wpf):`, `fix(wpf):`, `feat(tauri):`, `fix(tauri):`, případně `docs:` / `chore:`.
-- **Sdílené soubory (`README.md`, `CHANGELOG.md`):** Koordinuje globální architekt; v `CHANGELOG.md` oddělujeme změny po variantách (`WPF-UI` / `Tauri v2`).
+- **Sdílené soubory (`README.md`, `FEATURES.md`, `CHANGELOG.md`):** Koordinuje globální architekt; funkční paritu mezi oběma verzemi hlídá matice v [FEATURES.md](FEATURES.md), v `CHANGELOG.md` oddělujeme změny po variantách (`WPF-UI` / `Tauri v2`).
