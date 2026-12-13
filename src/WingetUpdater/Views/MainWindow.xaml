@@ -163,7 +163,13 @@
                         <CheckBox Content="Zahrnout neznámé verze (--include-unknown)"
                                   IsChecked="{Binding IncludeUnknown}"
                                   IsEnabled="{Binding CanInteractWithList}"
-                                  ToolTip="Zahrne i balíčky, u kterých winget neumí přesně určit aktuální verzi. Přepnutí automaticky obnoví seznam." />
+                                  ToolTip="Zahrne i balíčky, u kterých winget neumí přesně určit aktuální verzi. Přepnutí automaticky obnoví seznam."
+                                  Margin="0,0,18,0" />
+
+                        <CheckBox Content="{Binding ShowPinnedLabel}"
+                                  IsChecked="{Binding ShowPinned}"
+                                  IsEnabled="{Binding CanInteractWithList}"
+                                  ToolTip="Zobrazí nebo skryje balíčky připnuté přes winget pin." />
                     </WrapPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -307,7 +313,7 @@
                                 <ColumnDefinition Width="1.5*" />
                                 <ColumnDefinition Width="90" />
                                 <ColumnDefinition Width="130" />
-                                <ColumnDefinition Width="40" />
+                                <ColumnDefinition Width="76" />
                             </Grid.ColumnDefinitions>
 
                             <ui:Button Grid.Column="1"
@@ -387,6 +393,14 @@
                                                     <ui:SymbolIcon Symbol="ArrowDownload20" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
+                                            <MenuItem Header="{Binding PinActionText}"
+                                                      Command="{Binding PlacementTarget.Tag.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}"
+                                                      IsEnabled="{Binding PlacementTarget.Tag.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                                <MenuItem.Icon>
+                                                    <ui:SymbolIcon Symbol="Pin20" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
                                             <Separator />
                                             <MenuItem Header="Kopírovat ID balíčku"
                                                       Command="{Binding PlacementTarget.Tag.CopyPackageIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -422,13 +436,29 @@
                                               HorizontalAlignment="Left"
                                               VerticalAlignment="Center" />
 
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="{Binding Name}"
-                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                                   FontWeight="SemiBold"
-                                                   FontSize="13.5"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Name}" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0" Opacity="{Binding RowOpacity}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}"
+                                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                       FontWeight="SemiBold"
+                                                       FontSize="13.5"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Name}" />
+                                            <Border Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
+                                                    Background="#33D97706"
+                                                    BorderBrush="#99D97706"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="6,1"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="Balíček je připnut přes winget pin a je vynechán z hromadných aktualizací.">
+                                                <TextBlock Text="Připnuto"
+                                                           Foreground="#F59E0B"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
                                         <TextBlock Text="{Binding Id}"
                                                    FontSize="11.5"
                                                    FontFamily="Cascadia Mono, Consolas, Segoe UI"
@@ -489,17 +519,41 @@
                                         </Border>
                                     </StackPanel>
 
-                                    <ui:Button Grid.Column="5"
-                                               Command="{Binding DataContext.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                               CommandParameter="{Binding}"
-                                               IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                               Appearance="Transparent"
-                                               ToolTip="Aktualizovat pouze tento balíček"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Center"
-                                               Padding="6,5">
-                                        <ui:SymbolIcon Symbol="ArrowDownload20" FontSize="14" />
-                                    </ui:Button>
+                                    <StackPanel Grid.Column="5"
+                                                Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center">
+                                        <ui:Button Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                   CommandParameter="{Binding}"
+                                                   IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                   Appearance="Transparent"
+                                                   ToolTip="{Binding PinToolTip}"
+                                                   Padding="6,5"
+                                                   Margin="0,0,2,0">
+                                            <ui:SymbolIcon FontSize="14">
+                                                <ui:SymbolIcon.Style>
+                                                    <Style TargetType="ui:SymbolIcon">
+                                                        <Setter Property="Symbol" Value="Pin20" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                <Setter Property="Symbol" Value="PinOff20" />
+                                                                <Setter Property="Foreground" Value="#F59E0B" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:SymbolIcon.Style>
+                                            </ui:SymbolIcon>
+                                        </ui:Button>
+
+                                        <ui:Button Command="{Binding DataContext.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                   CommandParameter="{Binding}"
+                                                   IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                   Appearance="Transparent"
+                                                   ToolTip="Aktualizovat pouze tento balíček"
+                                                   Padding="6,5">
+                                            <ui:SymbolIcon Symbol="ArrowDownload20" FontSize="14" />
+                                        </ui:Button>
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

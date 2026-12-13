@@ -11,9 +11,14 @@ public sealed partial class PackageItemViewModel : ObservableObject
     {
         Package = package;
         _onSelectionChanged = onSelectionChanged;
+        _isPinned = package.IsPinned;
+        _pinType = package.PinType;
+        _isSelected = !package.IsPinned;
     }
 
     public WingetPackage Package { get; }
+
+    public WingetPackage CurrentPackage => Package with { IsPinned = IsPinned, PinType = PinType };
 
     public string Name => Package.Name;
     public string Id => Package.Id;
@@ -23,6 +28,25 @@ public sealed partial class PackageItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isSelected = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinActionText))]
+    [NotifyPropertyChangedFor(nameof(PinToolTip))]
+    [NotifyPropertyChangedFor(nameof(RowOpacity))]
+    private bool _isPinned;
+
+    [ObservableProperty]
+    private string? _pinType;
+
+    public string PinActionText => IsPinned
+        ? "Odepnout balíček"
+        : "Připnout (ignorovat aktualizace)";
+
+    public string PinToolTip => IsPinned
+        ? "Odebrat připnutí (winget pin remove)"
+        : "Připnout balíček – vynechat při hromadných aktualizacích (winget pin add)";
+
+    public double RowOpacity => IsPinned ? 0.68 : 1.0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]

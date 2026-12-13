@@ -5,6 +5,7 @@ public sealed record AppSettings
     public bool UseSilent { get; init; } = true;
     public bool AcceptPackageAgreements { get; init; } = true;
     public bool IncludeUnknown { get; init; }
+    public bool ShowPinned { get; init; } = true;
     public string ThemePreference { get; init; } = "System";
     public double? WindowWidth { get; init; }
     public double? WindowHeight { get; init; }

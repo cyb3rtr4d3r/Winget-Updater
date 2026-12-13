@@ -14,4 +14,18 @@ public interface IWingetService
         UpgradeOptions options,
         Action<string> onLog,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default);
+
+    Task<PackageUpgradeResult> PinPackageAsync(
+        WingetPackage package,
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default);
+
+    Task<PackageUpgradeResult> UnpinPackageAsync(
+        WingetPackage package,
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default);
 }

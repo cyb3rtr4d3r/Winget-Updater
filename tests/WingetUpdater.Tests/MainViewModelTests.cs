@@ -12,6 +12,8 @@ public class MainViewModelTests
         public IReadOnlyList<WingetPackage> PackagesToReturn { get; set; } = [];
         public Func<WingetPackage, UpgradeOptions, PackageUpgradeResult>? UpgradeHandler { get; set; }
         public List<string> UpgradedIds { get; } = [];
+        public List<string> PinnedIds { get; } = [];
+        public List<string> UnpinnedIds { get; } = [];
 
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
             bool includeUnknown,
@@ -31,6 +33,31 @@ public class MainViewModelTests
             var result = UpgradeHandler?.Invoke(package, options)
                 ?? new PackageUpgradeResult(Success: true, ExitCode: 0);
             return Task.FromResult(result);
+        }
+
+        public Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(
+            Action<string>? onLog = null,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<WingetPin>>([]);
+        }
+
+        public Task<PackageUpgradeResult> PinPackageAsync(
+            WingetPackage package,
+            Action<string>? onLog = null,
+            CancellationToken cancellationToken = default)
+        {
+            PinnedIds.Add(package.Id);
+            return Task.FromResult(new PackageUpgradeResult(Success: true, ExitCode: 0));
+        }
+
+        public Task<PackageUpgradeResult> UnpinPackageAsync(
+            WingetPackage package,
+            Action<string>? onLog = null,
+            CancellationToken cancellationToken = default)
+        {
+            UnpinnedIds.Add(package.Id);
+            return Task.FromResult(new PackageUpgradeResult(Success: true, ExitCode: 0));
         }
     }
 
@@ -191,5 +218,63 @@ public class MainViewModelTests
         vm.UseSilent = true;
         Assert.True(settings.Stored.UseSilent);
         Assert.Equal(1, settings.SaveCount);
+    }
+
+    [Fact]
+    public async Task PinnedPackages_AreUnselectedByDefaultSkippedBySelectAllAndFilteredByShowPinned()
+    {
+        var winget = new FakeWingetService
+        {
+            PackagesToReturn =
+            [
+                new("Alpha Tool", "Alpha.Tool", "1.0", "2.0", "winget", IsPinned: false),
+                new("Pinned App", "Pinned.App", "3.0", "4.0", "winget", IsPinned: true, PinType: "Pinning")
+            ]
+        };
+        var settings = new InMemorySettingsService();
+        var vm = new MainViewModel(winget, settings, _ => { });
+
+        await vm.RefreshAsync();
+
+        Assert.Equal(1, vm.PinnedCount);
+        Assert.Equal(1, vm.SelectedCount);
+        Assert.Equal("Zobrazit připnuté (1)", vm.ShowPinnedLabel);
+
+        vm.DeselectAllCommand.Execute(null);
+        Assert.Equal(0, vm.SelectedCount);
+
+        vm.SelectAllCommand.Execute(null);
+        Assert.Equal(1, vm.SelectedCount);
+        Assert.False(vm.Packages.First(p => p.Id == "Pinned.App").IsSelected);
+
+        vm.ShowPinned = false;
+        Assert.False(settings.Stored.ShowPinned);
+        var visible = vm.FilteredPackagesView.Cast<PackageItemViewModel>().ToList();
+        Assert.Single(visible);
+        Assert.Equal("Alpha.Tool", visible[0].Id);
+    }
+
+    [Fact]
+    public async Task TogglePinCommand_PinsAndUnpinsPackage()
+    {
+        var winget = new FakeWingetService { PackagesToReturn = SamplePackages() };
+        var vm = new MainViewModel(winget, new InMemorySettingsService(), _ => { });
+        await vm.RefreshAsync();
+
+        var item = vm.Packages.First(p => p.Id == "Alpha.Tool");
+        Assert.False(item.IsPinned);
+        Assert.True(item.IsSelected);
+
+        await vm.TogglePinCommand.ExecuteAsync(item);
+        Assert.Equal(["Alpha.Tool"], winget.PinnedIds);
+        Assert.True(item.IsPinned);
+        Assert.False(item.IsSelected);
+        Assert.Equal(1, vm.PinnedCount);
+
+        await vm.TogglePinCommand.ExecuteAsync(item);
+        Assert.Equal(["Alpha.Tool"], winget.UnpinnedIds);
+        Assert.False(item.IsPinned);
+        Assert.True(item.IsSelected);
+        Assert.Equal(0, vm.PinnedCount);
     }
 }

@@ -5,4 +5,6 @@ public sealed record WingetPackage(
     string Id,
     string CurrentVersion,
     string AvailableVersion,
-    string Source);
+    string Source,
+    bool IsPinned = false,
+    string? PinType = null);

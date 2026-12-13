@@ -4,6 +4,14 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.3.0] - 2026-12-13
+
+### Přidáno
+- **WPF-UI (`F3.1`)**: Podpora připnutých / ignorovaných balíčků přes `winget pin` (`winget pin list`, `winget pin add`, `winget pin remove`, `winget upgrade --include-pinned`).
+  - Vizuální odlišení připnutých balíčků v seznamu (odznak *Připnuto*, snížená neprůhlednost, ikona připnutí/odepnutí na řádku i v kontextovém menu).
+  - Připnuté balíčky jsou ve výchozím stavu odškrtnuté a *Vybrat vše* je automaticky vynechá; přepínač *Zobrazit připnuté (N)* (`showPinned` v `settings-wpf.json`) umožňuje připnuté balíčky skrýt.
+- **Testy**: Rozšířeno na 22 xUnit testů (přidány testy pro `ParsePinList` EN/CZ/prázdný výstup a pro filtrování, výběr a `TogglePinCommand` v `MainViewModel`).
+
 ## [0.2.0] - 2026-12-13
 
 ### Přidáno

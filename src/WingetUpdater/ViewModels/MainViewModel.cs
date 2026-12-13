@@ -42,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject
         UseSilent = _settings.UseSilent;
         AcceptPackageAgreements = _settings.AcceptPackageAgreements;
         IncludeUnknown = _settings.IncludeUnknown;
+        ShowPinned = _settings.ShowPinned;
         SortColumn = string.IsNullOrWhiteSpace(_settings.SortColumn) ? "Name" : _settings.SortColumn;
         SortDescending = _settings.SortDescending;
         _suppressSettingsSave = false;
@@ -69,6 +70,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _includeUnknown;
+
+    [ObservableProperty]
+    private bool _showPinned = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartUpgrade))]
@@ -144,6 +148,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     public int SelectedCount => Packages.Count(p => p.IsSelected);
 
+    public int PinnedCount => Packages.Count(p => p.IsPinned);
+
+    public string ShowPinnedLabel => PinnedCount > 0
+        ? $"Zobrazit připnuté ({PinnedCount})"
+        : "Zobrazit připnuté";
+
     public bool CanStartUpgrade => !IsLoading && !IsUpdating && SelectedCount > 0;
 
     public bool HasFailedPackages => FailedCount > 0 && !IsUpdating && !IsLoading;
@@ -197,6 +207,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnShowPinnedChanged(bool value)
+    {
+        PersistOptions();
+        FilteredPackagesView.Refresh();
+    }
+
     private string GetSortIndicator(string column)
     {
         if (!string.Equals(SortColumn, column, StringComparison.Ordinal))
@@ -235,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
             UseSilent = UseSilent,
             AcceptPackageAgreements = AcceptPackageAgreements,
             IncludeUnknown = IncludeUnknown,
+            ShowPinned = ShowPinned,
             SortColumn = SortColumn,
             SortDescending = SortDescending
         };
@@ -267,6 +284,11 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
 
+        if (!ShowPinned && item.IsPinned)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(SearchText))
         {
             return true;
@@ -282,6 +304,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(ShowPinnedLabel));
         OnPropertyChanged(nameof(CanStartUpgrade));
         OnPropertyChanged(nameof(UpgradeButtonText));
         OnPropertyChanged(nameof(IsEmptyState));
@@ -379,7 +403,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        foreach (var item in Packages)
+        foreach (var item in Packages.Where(p => !p.IsPinned))
         {
             item.IsSelected = true;
         }
@@ -415,6 +439,58 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await RunUpgradeBatchAsync([item]);
+    }
+
+    [RelayCommand]
+    private async Task TogglePinAsync(PackageItemViewModel? item)
+    {
+        if (item is null || IsBusy)
+        {
+            return;
+        }
+
+        IsLoading = true;
+        ErrorBannerMessage = null;
+        bool willPin = !item.IsPinned;
+        ProgressLabel = willPin
+            ? $"Připínám {item.Name} přes winget pin…"
+            : $"Odepínám {item.Name} přes winget pin…";
+        StatusMessage = ProgressLabel;
+
+        try
+        {
+            var result = willPin
+                ? await _wingetService.PinPackageAsync(item.CurrentPackage, onLog: AppendLog)
+                : await _wingetService.UnpinPackageAsync(item.CurrentPackage, onLog: AppendLog);
+
+            if (result.Success)
+            {
+                item.IsPinned = willPin;
+                item.PinType = willPin ? "Pinning" : null;
+                item.IsSelected = !willPin;
+                StatusMessage = willPin
+                    ? $"{item.Name} bylo připnuto (vynecháno z hromadných aktualizací)."
+                    : $"Připnutí u {item.Name} bylo odebráno.";
+                FilteredPackagesView.Refresh();
+            }
+            else
+            {
+                ErrorBannerMessage = result.ErrorMessage ?? $"Operace winget pin selhala (kód {result.ExitCode}).";
+                StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerMessage = ex.Message;
+            StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
+            AppendLog($"CHYBA pin: {ex.Message}");
+        }
+        finally
+        {
+            IsLoading = false;
+            ProgressLabel = string.Empty;
+            NotifySelectionProperties();
+        }
     }
 
     [RelayCommand]
@@ -526,7 +602,7 @@ public sealed partial class MainViewModel : ObservableObject
                 try
                 {
                     var result = await _wingetService.UpgradePackageAsync(
-                        item.Package,
+                        item.CurrentPackage,
                         options,
                         onLog: AppendLog,
                         cancellationToken: ct);

@@ -96,4 +96,50 @@ public class WingetOutputParserTests
         Assert.True(WingetOutputParser.IsNoisyProgressLine("  ██████████████░░░░░░░░  12.4 MB / 45.0 MB"));
         Assert.False(WingetOutputParser.IsNoisyProgressLine("Successfully installed"));
     }
+
+    [Fact]
+    public void ParsePinList_EnglishOutputWithOptionalPinnedVersion_ParsesAllPins()
+    {
+        const string sample = """
+            Name                 Id                    Version     Source  Pin type  Pinned version
+            ---------------------------------------------------------------------------------------
+            7-Zip 25.01 (x64)    7zip.7zip             25.01       winget  Pinning
+            Python 3.12          Python.Python.3.12    3.12.4      winget  Gating    3.12.*
+            """;
+
+        var pins = WingetOutputParser.ParsePinList(sample);
+
+        Assert.Equal(2, pins.Count);
+        Assert.Equal("7zip.7zip", pins[0].Id);
+        Assert.Equal("winget", pins[0].Source);
+        Assert.Equal("Pinning", pins[0].PinType);
+        Assert.Equal("Python.Python.3.12", pins[1].Id);
+        Assert.Equal("Gating", pins[1].PinType);
+    }
+
+    [Fact]
+    public void ParsePinList_CzechLocalizedHeaders_ParsesPins()
+    {
+        const string sample = """
+            Název                ID                    Verze       Zdroj   Typ připnutí
+            ---------------------------------------------------------------------------
+            VLC media player     VideoLAN.VLC          3.0.23      winget  Blocking
+            """;
+
+        var pins = WingetOutputParser.ParsePinList(sample);
+
+        Assert.Single(pins);
+        Assert.Equal("VideoLAN.VLC", pins[0].Id);
+        Assert.Equal("Blocking", pins[0].PinType);
+    }
+
+    [Fact]
+    public void ParsePinList_NoPinsConfigured_ReturnsEmptyList()
+    {
+        const string sample = "There are no pins configured.";
+
+        var pins = WingetOutputParser.ParsePinList(sample);
+
+        Assert.Empty(pins);
+    }
 }

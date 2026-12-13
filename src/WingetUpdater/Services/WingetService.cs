@@ -18,7 +18,8 @@ public sealed class WingetService : IWingetService
         {
             "upgrade",
             "--accept-source-agreements",
-            "--disable-interactivity"
+            "--disable-interactivity",
+            "--include-pinned"
         };
 
         if (includeUnknown)
@@ -31,13 +32,25 @@ public sealed class WingetService : IWingetService
         var outputBuilder = new StringBuilder();
         var errorBuilder = new StringBuilder();
 
+        var pinsTask = GetPinnedPackagesAsync(onLog: null, cancellationToken);
+
         int exitCode = await RunWingetProcessAsync(
             args,
             onStdOut: line => outputBuilder.AppendLine(line),
             onStdErr: line => errorBuilder.AppendLine(line),
             cancellationToken);
 
-        var packages = WingetOutputParser.ParseUpgradeList(outputBuilder.ToString());
+        var parsedPackages = WingetOutputParser.ParseUpgradeList(outputBuilder.ToString());
+        var pins = await pinsTask;
+        var pinById = pins
+            .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var packages = parsedPackages
+            .Select(pkg => pinById.TryGetValue(pkg.Id, out var pin)
+                ? pkg with { IsPinned = true, PinType = pin.PinType }
+                : pkg)
+            .ToList();
 
         if (packages.Count == 0 && exitCode != 0 && errorBuilder.Length > 0)
         {
@@ -48,7 +61,10 @@ public sealed class WingetService : IWingetService
             }
         }
 
-        onLog?.Invoke($"Nalezeno dostupných aktualizací: {packages.Count}");
+        int pinnedCount = packages.Count(p => p.IsPinned);
+        onLog?.Invoke(pinnedCount > 0
+            ? $"Nalezeno dostupných aktualizací: {packages.Count} (z toho připnutých: {pinnedCount})"
+            : $"Nalezeno dostupných aktualizací: {packages.Count}");
         return packages;
     }
 
@@ -88,6 +104,11 @@ public sealed class WingetService : IWingetService
             args.Add("--include-unknown");
         }
 
+        if (package.IsPinned)
+        {
+            args.Add("--include-pinned");
+        }
+
         onLog($"────────────────────────────────────────────────────────────");
         onLog($"▶ {package.Name} ({package.Id}): {package.CurrentVersion} → {package.AvailableVersion}");
         onLog($"> winget {string.Join(' ', args)}");
@@ -123,6 +144,114 @@ public sealed class WingetService : IWingetService
             : lastMeaningfulLine ?? $"Proces winget skončil s kódem {exitCode} (0x{exitCode:X8}).";
 
         onLog($"✗ {package.Name} selhalo (kód {exitCode}): {errorMessage}");
+        return new PackageUpgradeResult(Success: false, ExitCode: exitCode, ErrorMessage: errorMessage);
+    }
+
+    public async Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default)
+    {
+        var args = new List<string>
+        {
+            "pin",
+            "list",
+            "--disable-interactivity"
+        };
+
+        onLog?.Invoke($"> winget {string.Join(' ', args)}");
+
+        var outputBuilder = new StringBuilder();
+        var errorBuilder = new StringBuilder();
+
+        try
+        {
+            await RunWingetProcessAsync(
+                args,
+                onStdOut: line => outputBuilder.AppendLine(line),
+                onStdErr: line => errorBuilder.AppendLine(line),
+                cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return [];
+        }
+
+        return WingetOutputParser.ParsePinList(outputBuilder.ToString());
+    }
+
+    public Task<PackageUpgradeResult> PinPackageAsync(
+        WingetPackage package,
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default)
+    {
+        return ExecutePinCommandAsync(package, addPin: true, onLog, cancellationToken);
+    }
+
+    public Task<PackageUpgradeResult> UnpinPackageAsync(
+        WingetPackage package,
+        Action<string>? onLog = null,
+        CancellationToken cancellationToken = default)
+    {
+        return ExecutePinCommandAsync(package, addPin: false, onLog, cancellationToken);
+    }
+
+    private static async Task<PackageUpgradeResult> ExecutePinCommandAsync(
+        WingetPackage package,
+        bool addPin,
+        Action<string>? onLog,
+        CancellationToken cancellationToken)
+    {
+        var args = new List<string>
+        {
+            "pin",
+            addPin ? "add" : "remove",
+            "--id", package.Id,
+            "--exact",
+            "--accept-source-agreements",
+            "--disable-interactivity"
+        };
+
+        if (!string.IsNullOrWhiteSpace(package.Source))
+        {
+            args.Add("--source");
+            args.Add(package.Source);
+        }
+
+        onLog?.Invoke($"> winget {string.Join(' ', args)}");
+
+        string? lastMeaningfulLine = null;
+        void HandleLine(string rawLine, bool isError)
+        {
+            var cleaned = WingetOutputParser.SanitizeLine(rawLine);
+            if (WingetOutputParser.IsNoisyProgressLine(cleaned))
+            {
+                return;
+            }
+
+            lastMeaningfulLine = cleaned;
+            onLog?.Invoke(isError ? $"[stderr] {cleaned}" : cleaned);
+        }
+
+        int exitCode = await RunWingetProcessAsync(
+            args,
+            onStdOut: line => HandleLine(line, isError: false),
+            onStdErr: line => HandleLine(line, isError: true),
+            cancellationToken);
+
+        if (exitCode == 0)
+        {
+            onLog?.Invoke(addPin
+                ? $"📌 {package.Name} ({package.Id}) připnuto (ignorováno při aktualizacích)."
+                : $"✓ Připnutí odebráno u {package.Name} ({package.Id}).");
+            return new PackageUpgradeResult(Success: true, ExitCode: 0);
+        }
+
+        string errorMessage = lastMeaningfulLine ?? $"Proces winget pin skončil s kódem {exitCode}.";
+        onLog?.Invoke($"✗ Operace pin selhala u {package.Name}: {errorMessage}");
         return new PackageUpgradeResult(Success: false, ExitCode: exitCode, ErrorMessage: errorMessage);
     }
 
