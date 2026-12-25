@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "device": "DEMO-PC",
+  "lastAttempt": {
+    "at": "2026-12-21T09:15:00Z",
+    "ok": false,
+    "error": "sběr nevytvořil výstup",
+    "delivered": null
+  },
+  "collectedAt": "2026-12-20T18:00:08Z",
+  "os": {
+    "caption": "Microsoft Windows 11 Pro",
+    "build": "26300",
+    "lastBoot": "2026-12-14T05:26:14Z"
+  },
+  "updates": {
+    "lastInstall": "2026-12-19T22:46:25Z",
+    "rebootPending": false
+  },
+  "antivirus": [
+    {
+      "name": "Example AV",
+      "enabled": true,
+      "outdated": false
+    }
+  ],
+  "defender": null,
+  "firewall": {
+    "Domain": true,
+    "Private": true,
+    "Public": true
+  },
+  "bitlocker": [
+    {
+      "mount": "C:",
+      "protection": "On"
+    }
+  ],
+  "rdp": {
+    "enabled": false,
+    "nla": true
+  },
+  "smb1": false,
+  "outdatedCount": 2,
+  "collectErrors": 1
+}

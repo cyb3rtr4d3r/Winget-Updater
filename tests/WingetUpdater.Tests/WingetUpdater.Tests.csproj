@@ -19,4 +19,10 @@
     <ProjectReference Include="..\..\src\WingetUpdater\WingetUpdater.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Samples\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>
