@@ -45,7 +45,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
   - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
-- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*.
+- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*, `accentSource` *(jen WPF: `"app"` | `"windows"`)*.
 
 ---
 
@@ -120,3 +120,19 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   "collectErrors": 0
 }
 ```
+
+---
+
+## Fáze 5 — Nový vzhled (v0.6.0–v0.7.0) *(jen WPF)*
+
+| ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
+|---|---|---|---|---|
+| F5.1 | Levé menu | `ui:NavigationView`: Přehled, Aktualizace (odznak s počtem, při 0 skrytý), Zabezpečení, Historie; dole Nastavení. Pod 1000 px jen ikony s popiskem po najetí. Bez tlačítka zpět. Aplikace začíná na Přehledu | ✅ | — *(jen WPF)* |
+| F5.2 | Přehled | Název počítače a Windows; karta aktualizací (počet, názvy, čas kontroly, Aktualizovat vše, Vybrat); karta auditu (stáří, odesláno, restart, Audit nyní, Podrobnosti); stručné zabezpečení; poslední 4 záznamy historie. Bez nastaveného `gui.json` se karta auditu i zabezpečení nezobrazí a zbytek vyplní místo | ✅ | — *(jen WPF)* |
+| F5.3 | Aktualizace | Seznam, hledání, Možnosti (čtyři přepínače v rozbalovací nabídce), Zkontrolovat; spodní lišta s počtem vybraných, aktivními volbami, Výstup winget a hlavním tlačítkem. Za běhu lišta ukazuje průběh a Zastavit, po dokončení souhrn, Zopakovat neúspěšné a Spustit audit | ✅ | — *(jen WPF)* |
+| F5.4 | Zabezpečení | Skupiny Ochrana, Systém a data, Vzdálený přístup místo šesti karet; stejné údaje a stavová hlášení, navíc `outdatedCount` („Zastaralé programy“). Stejně pojmenovaný antivir se stejným stavem jen jednou. Bez `gui.json` prázdný stav s tlačítkem Vybrat soubor | ✅ | — *(jen WPF)* |
+| F5.5 | Historie | Filtry a údaje, důvod u neúspěchu, Otevřít log, Obnovit. Zopakovat jen u neúspěšné aktualizace balíčku, který je právě v seznamu | ✅ | — *(jen WPF)* |
+| F5.6 | Nastavení | Volby winget, motiv, barva, `gui.json` (vybrat, odpojit), verze aplikace | ✅ | — *(jen WPF)* |
+| F5.7 | Barva | Nový klíč `accentSource`: `"app"` (výchozí) nebo `"windows"`. Vlastní barva `#35B8C9` v tmavém a `#0B7A8A` ve světlém motivu. Červená jen pro chyby. Neutrální stavy zabezpečení zůstávají neutrální | ✅ | — *(jen WPF)* |
+| F5.8 | Telemetrie na Přehledu | Procesor (%, graf 2 min), paměť (obsazeno z celku, graf), pevné disky (volné z celku), doba běhu *(Etapa 2, v0.7.0)* | ⬜ | — *(jen WPF)* |
+| F5.9 | Audity v historii | Zápis `action: "audit"` do `audit-log.jsonl` při auditu z aplikace *(Etapa 2, v0.7.0)* | ⬜ | — *(jen WPF)* |

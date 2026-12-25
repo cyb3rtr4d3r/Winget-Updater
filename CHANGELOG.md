@@ -4,6 +4,17 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.6.0] - 2026-12-26
+
+### Přidáno
+- **WPF-UI (`F5.1–F5.7`, Etapa 1 nového vzhledu)**: Nové rozvržení s levým navigačním menu `ui:NavigationView` (*Přehled*, *Aktualizace* s odznakem počtu, *Zabezpečení*, *Historie*, v patičce *Nastavení*), kompaktní režim pod 1000 px šířky, klávesové zkratky (`Ctrl+1`–`Ctrl+4`, `Ctrl+,`, `F5`, `Esc`) a sdílené instance stránek přes `AppPageProvider` (přepínání stránek nepřeruší běžící operace ani neztratí výběr, hledání či řazení).
+- **Přehled (`HomePage` / `HomeViewModel`)**: Přehled zařízení, karta aktualizací (*Aktualizovat vše*, *Vybrat*), volitelná karta auditu a stručného zabezpečení (skrytá bez nastaveného `gui.json`) a poslední 4 záznamy historie.
+- **Aktualizace (`UpdatesPage`)**: Rozbalovací nabídka *Možnosti* (čtyři přepínače winget + výběr vše/nic), spodní stavová lišta s počtem vybraných, aktivními volbami, rozbalitelným *Výstupem winget*, průběhem/zastavením za běhu a souhrnem po dokončení (*Zopakovat neúspěšné*, *Spustit audit*).
+- **Zabezpečení (`SecurityPage`)**: Nahrazuje původní overlay `SecurityPanel` třemi neutrálními skupinami (*Ochrana*, *Systém a data* včetně *Zastaralé programy*, *Vzdálený přístup*), slučováním duplicitních antivirů se stejným stavem a prázdným stavem s tlačítkem *Vybrat soubor* bez `gui.json`.
+- **Historie (`HistoryPage` / `HistoryViewModel`)**: Zobrazení důvodu neúspěchu pod názvem balíčku a tlačítko *Zopakovat* pouze u neúspěšné aktualizace balíčku, který je aktuálně v seznamu dostupných aktualizací.
+- **Nastavení (`SettingsPage` / `SettingsViewModel`) a barva (`F5.7`)**: Jediný vlastník nastavení `AppSettingsStore`, nový klíč `accentSource` (`"app"` = vlastní tyrkysová `#35B8C9` / `#0B7A8A`, nebo `"windows"` = barva systému Windows) s ověřeným kontrastem ≥ 4,5 : 1 v obou motivech.
+- **Testy**: Rozšířeno na **78 xUnit testů** (nová sada `NavigationRedesignTests` včetně STA XAML testu všech pěti stránek, deduplikace antivirů, `accentSource`, `AppSettingsStore` a opakování z historie).
+
 ## [0.5.1] - 2026-12-26
 
 ### Opraveno
