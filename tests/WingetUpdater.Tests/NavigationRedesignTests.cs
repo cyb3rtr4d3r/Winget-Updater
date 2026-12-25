@@ -400,15 +400,43 @@ public class NavigationRedesignTests : IDisposable
                     app.Resources["StatusToBrush"] = new StatusToBrushConverter();
                 }
 
+                var audit = new InMemoryAuditLogService();
+                audit.Append(new AuditLogEntry
+                {
+                    Timestamp = "2026-12-25T19:50:00Z",
+                    Variant = "wpf",
+                    Action = "upgrade",
+                    PackageId = "One.App",
+                    PackageName = "App One",
+                    FromVersion = "1.0",
+                    ToVersion = "2.0",
+                    Source = "winget",
+                    Status = "failed",
+                    ExitCode = 1603,
+                    DurationMs = 5200,
+                    ErrorMessage = "Installer error"
+                });
+
+                var winget = new StubWingetService
+                {
+                    Packages =
+                    [
+                        new("App One", "One.App", "1.0", "2.0", "winget"),
+                        new("Pinned App", "Pinned.App", "3.0", "4.0", "winget", IsPinned: true, PinType: "Pinning")
+                    ]
+                };
+
                 var vm = new MainViewModel(
-                    new StubWingetService(),
+                    winget,
                     new InMemorySettingsService(),
                     _ => { },
-                    new InMemoryAuditLogService(),
+                    audit,
                     new SecurityStatusService(isAdminProvider: () => false),
                     applyAppearanceAction: (_, _) => { });
 
-                var pages = new object[]
+                vm.RefreshAsync().GetAwaiter().GetResult();
+
+                var pages = new FrameworkElement[]
                 {
                     new HomePage(vm.Home),
                     new UpdatesPage(vm),
@@ -416,6 +444,15 @@ public class NavigationRedesignTests : IDisposable
                     new HistoryPage(vm.History),
                     new SettingsPage(vm)
                 };
+
+                var size = new Size(1080, 740);
+                var rect = new Rect(0, 0, 1080, 740);
+                foreach (var page in pages)
+                {
+                    page.Measure(size);
+                    page.Arrange(rect);
+                    page.UpdateLayout();
+                }
 
                 var provider = new AppPageProvider(pages);
                 Assert.Same(pages[0], provider.GetPage(typeof(HomePage)));
@@ -435,5 +472,320 @@ public class NavigationRedesignTests : IDisposable
         thread.Join();
 
         Assert.Null(threadException);
+    }
+
+    // --- Regression tests for v0.6.1 review findings (items 1-5 and 7) ---
+
+    [Fact]
+    public async Task Bug1_RunAuditFromHome_WaitsForInFlightRefreshTriggeredByNavigation()
+    {
+        string statusPath = Path.Combine(_tempDir, "bug1-status.json");
+        File.WriteAllText(statusPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "lastAttempt": {"at": "2026-12-25T10:00:00Z", "ok": true, "error": null, "delivered": true},
+              "collectedAt": "2026-12-25T10:00:00Z"
+            }
+            """);
+        string cfgPath = Path.Combine(_tempDir, "bug1-gui.json");
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            taskName = @"\Example\Device audit",
+            statusFile = statusPath
+        }));
+
+        int runTaskCalls = 0;
+        var delayedSecService = new DelayedSecurityStatusService(
+            new SecurityStatusService(
+                delayProvider: (_, _) => Task.CompletedTask,
+                processRunner: (_, _, _) =>
+                {
+                    runTaskCalls++;
+                    File.WriteAllText(statusPath, """
+                        {
+                          "schema": 1,
+                          "device": "DEMO-PC",
+                          "lastAttempt": {"at": "2026-12-25T10:05:00Z", "ok": true, "error": null, "delivered": true},
+                          "collectedAt": "2026-12-25T10:05:00Z"
+                        }
+                        """);
+                    return Task.FromResult(new SecurityTaskRunResult(true, 0));
+                },
+                isAdminProvider: () => false),
+            loadDelayMs: 60);
+
+        var settings = new InMemorySettingsService
+        {
+            Stored = new AppSettings { SecurityAgentConfig = cfgPath }
+        };
+
+        var vm = new MainViewModel(
+            new StubWingetService(),
+            settings,
+            _ => { },
+            new InMemoryAuditLogService(),
+            delayedSecService,
+            applyAppearanceAction: (_, _) => { });
+
+        await vm.Security.RefreshAsync();
+        Assert.True(vm.Home.CanRunAuditFromHome);
+
+        // Simulate NavigationView.Navigated synchronously kicking off Security.RefreshAsync()
+        vm.NavigationRequested += page =>
+        {
+            if (page == AppPage.Security)
+            {
+                _ = vm.Security.RefreshAsync();
+            }
+        };
+
+        await vm.Home.RunAuditFromHomeCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, runTaskCalls);
+        Assert.False(vm.Security.HasAuditError);
+    }
+
+    [Fact]
+    public async Task Bug2_UpdatesHeadlineAndEmptyState_DistinguishUncheckedFailedCancelledAndUpToDate()
+    {
+        var winget = new ControlledWingetService();
+        var vm = new MainViewModel(
+            winget,
+            new InMemorySettingsService(),
+            _ => { },
+            new InMemoryAuditLogService(),
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { });
+
+        // 1. Before first check -> NOT "Všechny aplikace jsou aktuální" and NOT IsEmptyState
+        Assert.NotEqual("Všechny aplikace jsou aktuální", vm.Home.UpdatesHeadline);
+        Assert.False(vm.IsEmptyState);
+
+        // 2. Refresh fails -> error headline, NOT up-to-date
+        winget.Mode = ControlledWingetService.RefreshMode.ThrowError;
+        await vm.RefreshAsync();
+        Assert.Contains("selhala", vm.Home.UpdatesHeadline, StringComparison.OrdinalIgnoreCase);
+        Assert.False(vm.IsEmptyState);
+
+        // 3. Refresh cancelled -> cancelled headline, NOT up-to-date
+        winget.Mode = ControlledWingetService.RefreshMode.Cancel;
+        await vm.RefreshAsync();
+        Assert.Contains("zrušena", vm.Home.UpdatesHeadline, StringComparison.OrdinalIgnoreCase);
+        Assert.False(vm.IsEmptyState);
+
+        // 4. Refresh succeeds with 0 packages -> up-to-date & IsEmptyState == true
+        winget.Mode = ControlledWingetService.RefreshMode.Empty;
+        await vm.RefreshAsync();
+        Assert.Equal("Všechny aplikace jsou aktuální", vm.Home.UpdatesHeadline);
+        Assert.True(vm.IsEmptyState);
+    }
+
+    [Fact]
+    public async Task Bug3_SucceededPackages_ExcludedFromRemainingCountsBadgeSelectAllAndHistoryRetry()
+    {
+        var audit = new InMemoryAuditLogService();
+        audit.Entries.Add(new AuditLogEntry
+        {
+            Timestamp = "2026-12-25T09:00:00Z",
+            Variant = "wpf",
+            Action = "upgrade",
+            PackageId = "One.App",
+            PackageName = "App One",
+            Status = "failed",
+            ExitCode = 1603
+        });
+
+        var winget = new StubWingetService
+        {
+            Packages = [new("App One", "One.App", "1.0", "2.0", "winget")]
+        };
+
+        var vm = new MainViewModel(
+            winget,
+            new InMemorySettingsService(),
+            _ => { },
+            audit,
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { });
+
+        await vm.RefreshAsync();
+        Assert.True(vm.HasUpdatesBadge);
+        Assert.True(vm.History.Entries.First(e => e.Status == "failed").CanRetry);
+
+        // Upgrade succeeds -> package stays in list with Status == Succeeded,
+        // but badge, remaining count, SelectAll, UpgradeAllFromHome and History CanRetry must exclude it.
+        await vm.UpgradeSelectedCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HasUpdatesBadge);
+        Assert.Equal("Všechny aplikace jsou aktuální", vm.Home.UpdatesHeadline);
+        Assert.False(vm.Home.CanUpgradeAllFromHome);
+        Assert.False(vm.History.Entries.First(e => e.Status == "failed").CanRetry);
+
+        vm.SelectAllCommand.Execute(null);
+        Assert.Equal(0, vm.SelectedCount);
+    }
+
+    [Fact]
+    public void Bug4_SystemThemeChange_AppliesCustomAccentInSystemMode_GuardsReentrancy_AndIgnoresWhenManual()
+    {
+        var applied = new List<(ApplicationTheme Theme, string Accent)>();
+        var store = new AppSettingsStore(new InMemorySettingsService
+        {
+            Stored = new AppSettings { ThemePreference = "System", AccentSource = "app" }
+        });
+
+        SettingsViewModel? settingsVm = null;
+        settingsVm = new SettingsViewModel(store, "v0.6.1", (t, a) =>
+        {
+            applied.Add((t, a));
+            // Simulate ApplicationThemeManager.Changed firing synchronously during Apply()
+            settingsVm?.HandleSystemThemeChanged(t);
+        });
+
+        Assert.True(settingsVm.FollowSystemTheme);
+
+        settingsVm.HandleSystemThemeChanged(ApplicationTheme.Light);
+        Assert.Single(applied);
+        Assert.Equal((ApplicationTheme.Light, "app"), applied[0]);
+        Assert.False(settingsVm.IsDarkTheme);
+
+        // Switch to manual Dark -> FollowSystemTheme becomes false and system theme changes are ignored
+        applied.Clear();
+        bool? followEvent = null;
+        settingsVm.FollowSystemThemeChanged += v => followEvent = v;
+        settingsVm.ToggleTheme();
+
+        Assert.False(settingsVm.FollowSystemTheme);
+        Assert.False(followEvent);
+        int countAfterToggle = applied.Count;
+
+        settingsVm.HandleSystemThemeChanged(ApplicationTheme.Light);
+        Assert.Equal(countAfterToggle, applied.Count);
+        Assert.True(settingsVm.IsDarkTheme);
+    }
+
+    [Fact]
+    public async Task Bug5_FormatAge_UnderOneMinute_ReturnsPraveTed_AndHomeRefreshesRelativeTimes()
+    {
+        var currentUtc = new DateTimeOffset(2026, 12, 26, 12, 0, 30, TimeSpan.Zero);
+        Assert.Equal("právě teď", SecurityViewModel.FormatAge(currentUtc.AddSeconds(-20), currentUtc));
+
+        var vm = new MainViewModel(
+            new StubWingetService(),
+            new InMemorySettingsService(),
+            _ => { },
+            new InMemoryAuditLogService(),
+            new SecurityStatusService(utcNowProvider: () => currentUtc, isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { },
+            utcNowProvider: () => currentUtc);
+
+        await vm.RefreshAsync();
+        Assert.Contains("právě teď", vm.Home.UpdatesSubtext);
+
+        currentUtc = currentUtc.AddMinutes(5);
+        vm.Home.RefreshRelativeTimes();
+        Assert.Contains("před 5 min", vm.Home.UpdatesSubtext);
+    }
+
+    [Fact]
+    public async Task Bug7_HistoryRetry_DisabledWhenAnotherOperationIsBusy()
+    {
+        var audit = new InMemoryAuditLogService();
+        audit.Entries.Add(new AuditLogEntry
+        {
+            Timestamp = "2026-12-25T10:00:00Z",
+            Variant = "wpf",
+            Action = "upgrade",
+            PackageId = "Busy.App",
+            PackageName = "Busy App",
+            Status = "failed",
+            ExitCode = 1603
+        });
+
+        var gate = new TaskCompletionSource<PackageUpgradeResult>();
+        var winget = new BlockingWingetService(
+            [new("Busy App", "Busy.App", "1.0", "2.0", "winget")],
+            gate.Task);
+
+        var vm = new MainViewModel(
+            winget,
+            new InMemorySettingsService(),
+            _ => { },
+            audit,
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { });
+
+        await vm.RefreshAsync();
+        var failedItem = vm.History.Entries.First(e => e.Status == "failed");
+        Assert.True(vm.History.RetryEntryCommand.CanExecute(failedItem));
+
+        var runningUpgrade = vm.UpgradeSelectedCommand.ExecuteAsync(null);
+        Assert.True(vm.IsUpdating);
+        Assert.False(vm.History.RetryEntryCommand.CanExecute(failedItem));
+
+        gate.SetResult(new PackageUpgradeResult(true, 0));
+        await runningUpgrade;
+    }
+
+    private sealed class DelayedSecurityStatusService(ISecurityStatusService inner, int loadDelayMs) : ISecurityStatusService
+    {
+        public DateTimeOffset UtcNow => inner.UtcNow;
+        public bool IsRunningAsAdministrator() => inner.IsRunningAsAdministrator();
+        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken = default) => inner.DelayAsync(delay, cancellationToken);
+        public void OpenPortalUrl(string portalUrl) => inner.OpenPortalUrl(portalUrl);
+        public Task<SecurityTaskRunResult> RunAuditTaskAsync(string taskName, CancellationToken cancellationToken = default) => inner.RunAuditTaskAsync(taskName, cancellationToken);
+
+        public async Task<SecurityConfigLoadResult> LoadConfigAsync(string configFilePath, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(loadDelayMs, cancellationToken);
+            return await inner.LoadConfigAsync(configFilePath, cancellationToken);
+        }
+
+        public async Task<SecurityStatusLoadResult> LoadStatusAsync(string statusFilePath, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(loadDelayMs, cancellationToken);
+            return await inner.LoadStatusAsync(statusFilePath, cancellationToken);
+        }
+    }
+
+    private sealed class ControlledWingetService : IWingetService
+    {
+        public enum RefreshMode { Empty, ThrowError, Cancel }
+        public RefreshMode Mode { get; set; } = RefreshMode.Empty;
+
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        {
+            return Mode switch
+            {
+                RefreshMode.ThrowError => throw new InvalidOperationException("winget selhal"),
+                RefreshMode.Cancel => throw new OperationCanceledException(),
+                _ => Task.FromResult<IReadOnlyList<WingetPackage>>([])
+            };
+        }
+
+        public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
+        public Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WingetPin>>([]);
+        public Task<PackageUpgradeResult> PinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
+        public Task<PackageUpgradeResult> UnpinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
+    }
+
+    private sealed class BlockingWingetService(IReadOnlyList<WingetPackage> packages, Task<PackageUpgradeResult> upgradeTask) : IWingetService
+    {
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(packages);
+        public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
+            => upgradeTask;
+        public Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WingetPin>>([]);
+        public Task<PackageUpgradeResult> PinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
+        public Task<PackageUpgradeResult> UnpinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
     }
 }
