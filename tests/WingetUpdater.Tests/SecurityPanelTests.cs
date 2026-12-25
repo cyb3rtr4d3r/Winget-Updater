@@ -483,6 +483,164 @@ public class SecurityPanelTests : IDisposable
         Assert.True(vm.DeviceName.Length <= SecurityStatusService.MaxDisplayTextLength);
     }
 
+    [Fact]
+    public async Task DefenderInfo_DisplaysRealtimeAndSignaturesAndHandlesNullFields()
+    {
+        var sigUtc = new DateTimeOffset(2026, 12, 20, 3, 0, 0, TimeSpan.Zero);
+        string statusPath = Path.Combine(_tempDir, "defender.json");
+        File.WriteAllText(statusPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "antivirus": [{"name": "Example AV", "enabled": true, "outdated": false}],
+              "defender": {"realtime": true, "signatures": "2026-12-20T03:00:00Z"}
+            }
+            """);
+        string configPath = WriteConfigFile(statusPath);
+
+        var service = new SecurityStatusService(
+            delayProvider: (_, _) => Task.CompletedTask,
+            isAdminProvider: () => false);
+
+        var vm = new SecurityViewModel(service, configPath);
+        await vm.RefreshAsync();
+
+        var avCard = vm.Cards.Single(c => c.Title == "Antivir");
+        Assert.Contains(avCard.Rows, r => r.Label == "Defender – ochrana v reálném čase" && r.Value == "zapnuto");
+        Assert.Contains(avCard.Rows, r => r.Label == "Defender – signatury" && r.Value == SecurityViewModel.FormatLocalDateTime(sigUtc));
+
+        File.WriteAllText(statusPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "defender": {"realtime": null, "signatures": null}
+            }
+            """);
+        await vm.RefreshAsync();
+
+        avCard = vm.Cards.Single(c => c.Title == "Antivir");
+        Assert.Contains(avCard.Rows, r => r.Label == "Defender – ochrana v reálném čase" && r.Value == "nezjištěno");
+        Assert.Contains(avCard.Rows, r => r.Label == "Defender – signatury" && r.Value == "nezjištěno");
+    }
+
+    [Fact]
+    public async Task RunAuditAsync_ReReadsBaselineBeforeStartingTask_WhenStatusChangedAfterPanelOpened()
+    {
+        string statusPath = Path.Combine(_tempDir, "changed-between.json");
+        File.Copy(SamplePath("status-ok.json"), statusPath);
+        string configPath = WriteConfigFile(statusPath);
+
+        var currentUtc = new DateTimeOffset(2026, 12, 20, 18, 10, 0, TimeSpan.Zero);
+        int polls = 0;
+
+        var service = new SecurityStatusService(
+            utcNowProvider: () => currentUtc,
+            delayProvider: (delay, _) =>
+            {
+                polls++;
+                currentUtc = currentUtc.Add(delay);
+                if (polls == 2)
+                {
+                    File.WriteAllText(statusPath, """
+                        {
+                          "schema": 1,
+                          "device": "DEMO-PC-NEW",
+                          "lastAttempt": {"at": "2026-12-20T18:10:05Z", "ok": true, "error": null, "delivered": true},
+                          "collectedAt": "2026-12-20T18:10:03Z"
+                        }
+                        """);
+                }
+                return Task.CompletedTask;
+            },
+            processRunner: (_, _, _) => Task.FromResult(new SecurityTaskRunResult(true, 0)),
+            isAdminProvider: () => false);
+
+        var vm = new SecurityViewModel(
+            service,
+            configPath,
+            auditTimeout: TimeSpan.FromMinutes(10),
+            auditPollInterval: TimeSpan.FromSeconds(2));
+
+        await vm.RefreshAsync();
+        Assert.Equal("DEMO-PC", vm.DeviceName);
+
+        // Simulate status.json changing between opening the panel and clicking "Audit nyní".
+        File.WriteAllText(statusPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC-MIDDLE",
+              "lastAttempt": {"at": "2026-12-20T18:05:00Z", "ok": true, "error": null, "delivered": true},
+              "collectedAt": "2026-12-20T18:04:55Z"
+            }
+            """);
+
+        await vm.RunAuditAsync();
+
+        Assert.False(vm.IsAuditRunning);
+        Assert.False(vm.HasAuditError);
+        Assert.Equal(2, polls);
+        Assert.Equal("DEMO-PC-NEW", vm.DeviceName);
+    }
+
+    [Fact]
+    public async Task MissingAndInvalidConfigFile_ShowsConfigSpecificMessagesNotWaitingForAudit()
+    {
+        var service = new SecurityStatusService(
+            delayProvider: (_, _) => Task.CompletedTask,
+            isAdminProvider: () => false);
+
+        // Missing gui.json
+        string missingCfg = Path.Combine(_tempDir, "missing-gui.json");
+        var vmMissing = new SecurityViewModel(service, missingCfg);
+        await vmMissing.RefreshAsync();
+        Assert.Equal("Konfigurační soubor nenalezen", vmMissing.PrimaryStateMessage);
+        Assert.NotEqual("Čeká na první audit", vmMissing.PrimaryStateMessage);
+
+        // Invalid taskName in gui.json
+        string badTaskCfg = WriteConfigFile(
+            Path.Combine(_tempDir, "status.json"),
+            taskName: "bad&task");
+        var vmBadTask = new SecurityViewModel(service, badTaskCfg);
+        await vmBadTask.RefreshAsync();
+        Assert.Equal("Konfigurace obsahuje neplatný název úlohy.", vmBadTask.PrimaryStateMessage);
+
+        // Invalid portalUrl in gui.json
+        string badUrlCfg = WriteConfigFile(
+            Path.Combine(_tempDir, "status.json"),
+            portalUrl: "http://portal.example/devices");
+        var vmBadUrl = new SecurityViewModel(service, badUrlCfg);
+        await vmBadUrl.RefreshAsync();
+        Assert.Equal("Konfigurace obsahuje neplatnou adresu portálu.", vmBadUrl.PrimaryStateMessage);
+    }
+
+    [Theory]
+    [InlineData("true", "ano")]
+    [InlineData("false", "ne")]
+    [InlineData("null", "nezjištěno")]
+    public async Task RebootPending_DisplaysAnoNeNezjisteno(string jsonValue, string expectedText)
+    {
+        string statusPath = Path.Combine(_tempDir, $"reboot-{jsonValue}.json");
+        File.WriteAllText(statusPath, $$"""
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "updates": {"lastInstall": "2026-12-19T22:46:25Z", "rebootPending": {{jsonValue}}}
+            }
+            """);
+        string configPath = WriteConfigFile(statusPath);
+
+        var service = new SecurityStatusService(
+            delayProvider: (_, _) => Task.CompletedTask,
+            isAdminProvider: () => false);
+
+        var vm = new SecurityViewModel(service, configPath);
+        await vm.RefreshAsync();
+
+        var wuCard = vm.Cards.Single(c => c.Title == "Windows Update a restart");
+        var rebootRow = wuCard.Rows.Single(r => r.Label == "Čeká na restart");
+        Assert.Equal(expectedText, rebootRow.Value);
+    }
+
     private sealed class DummyWingetService : IWingetService
     {
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
