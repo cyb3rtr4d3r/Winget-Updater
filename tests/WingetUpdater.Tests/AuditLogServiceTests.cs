@@ -200,28 +200,29 @@ public class AuditLogServiceTests : IDisposable
         await vm.TogglePinCommand.ExecuteAsync(alpha);
         await vm.TogglePinCommand.ExecuteAsync(alpha);
 
-        vm.OpenHistoryCommand.Execute(null);
+        vm.NavigateTo(AppPage.History);
+        vm.History.Refresh();
 
         Assert.True(vm.ShowHistory);
-        Assert.Equal(4, vm.HistoryTotalCount);
-        Assert.False(vm.IsHistoryEmpty);
+        Assert.Equal(4, vm.History.TotalCount);
+        Assert.False(vm.History.IsEmpty);
 
         // Newest-first: unpin, pin, upgrade (Beta failed), upgrade (Alpha succeeded)
-        Assert.Equal("unpin", vm.HistoryEntries[0].Action);
-        Assert.Equal("pin", vm.HistoryEntries[1].Action);
+        Assert.Equal("unpin", vm.History.Entries[0].Action);
+        Assert.Equal("pin", vm.History.Entries[1].Action);
 
-        vm.HistoryStatusFilter = "failed";
-        var failedItems = vm.FilteredHistoryView.Cast<AuditLogItemViewModel>().ToList();
+        vm.History.StatusFilter = "failed";
+        var failedItems = vm.History.FilteredView.Cast<AuditLogItemViewModel>().ToList();
         Assert.Single(failedItems);
         Assert.Equal(beta.Id, failedItems[0].PackageId);
         Assert.Equal("failed", failedItems[0].Status);
 
-        vm.HistoryStatusFilter = "all";
-        vm.HistorySearchText = "Alpha.Tool";
-        var alphaItems = vm.FilteredHistoryView.Cast<AuditLogItemViewModel>().ToList();
+        vm.History.StatusFilter = "all";
+        vm.History.SearchText = "Alpha.Tool";
+        var alphaItems = vm.History.FilteredView.Cast<AuditLogItemViewModel>().ToList();
         Assert.Equal(3, alphaItems.Count);
 
-        vm.CloseHistoryCommand.Execute(null);
+        vm.NavigateTo(AppPage.Home);
         Assert.False(vm.ShowHistory);
     }
 

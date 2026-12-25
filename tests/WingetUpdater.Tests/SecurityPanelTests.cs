@@ -68,14 +68,14 @@ public class SecurityPanelTests : IDisposable
         Assert.True(vm.HasPortalUrl);
         Assert.Equal("portal.example", vm.PortalDomain);
         Assert.Equal("Portál (portal.example)", vm.PortalButtonText);
-        Assert.Equal(6, vm.Cards.Count);
+        Assert.Equal(3, vm.Cards.Count);
 
-        var bitlocker = vm.Cards.Single(c => c.Title == "Šifrování disku");
-        Assert.Equal("C:", bitlocker.Rows[0].Label);
-        Assert.Equal("vypnuto", bitlocker.Rows[0].Value);
+        var sysCard = vm.Cards.Single(c => c.Title == "Systém a data");
+        Assert.Contains(sysCard.Rows, r => r.Label == "Šifrování C:" && r.Value == "vypnuto");
+        Assert.Contains(sysCard.Rows, r => r.Label == "Zastaralé programy" && r.Value == "4");
 
-        var smb = vm.Cards.Single(c => c.Title == "SMBv1");
-        Assert.Equal("vypnuto", smb.Rows[0].Value);
+        var remoteCard = vm.Cards.Single(c => c.Title == "Vzdálený přístup");
+        Assert.Contains(remoteCard.Rows, r => r.Label == "SMBv1" && r.Value == "vypnuto");
     }
 
     [Fact]
@@ -100,10 +100,10 @@ public class SecurityPanelTests : IDisposable
         Assert.False(vm.HasDeliveryPendingWarning);
         Assert.False(vm.HasPortalUrl);
         Assert.Equal("DEMO-PC", vm.DeviceName);
-        Assert.Equal(6, vm.Cards.Count);
+        Assert.Equal(3, vm.Cards.Count);
 
-        var bitlocker = vm.Cards.Single(c => c.Title == "Šifrování disku");
-        Assert.Equal("zapnuto", bitlocker.Rows[0].Value);
+        var sysCard = vm.Cards.Single(c => c.Title == "Systém a data");
+        Assert.Contains(sysCard.Rows, r => r.Label == "Šifrování C:" && r.Value == "zapnuto");
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class SecurityPanelTests : IDisposable
         Assert.Equal("nezjištěno", vm.DeviceName);
         Assert.Equal("nezjištěno", vm.CollectedAtText);
         Assert.Equal("nezjištěno", vm.CollectedAgeText);
-        Assert.Equal(6, vm.Cards.Count);
+        Assert.Equal(3, vm.Cards.Count);
         foreach (var card in vm.Cards)
         {
             Assert.All(card.Rows, row => Assert.Equal("nezjištěno", row.Value));
@@ -214,8 +214,8 @@ public class SecurityPanelTests : IDisposable
         await vmExtra.RefreshAsync();
         Assert.True(vmExtra.HasLoadedFacts);
         Assert.Equal("Výsledek zatím neodešel", vmExtra.DeliveryPendingMessage);
-        var bl = vmExtra.Cards.Single(c => c.Title == "Šifrování disku");
-        Assert.Equal("nezjištěno", bl.Rows[0].Value);
+        var sysCard = vmExtra.Cards.Single(c => c.Title == "Systém a data");
+        Assert.Contains(sysCard.Rows, r => r.Label == "Šifrování C:" && r.Value == "nezjištěno");
     }
 
     [Fact]
@@ -505,7 +505,7 @@ public class SecurityPanelTests : IDisposable
         var vm = new SecurityViewModel(service, configPath);
         await vm.RefreshAsync();
 
-        var avCard = vm.Cards.Single(c => c.Title == "Antivir");
+        var avCard = vm.Cards.Single(c => c.Title == "Ochrana");
         Assert.Contains(avCard.Rows, r => r.Label == "Defender – ochrana v reálném čase" && r.Value == "zapnuto");
         Assert.Contains(avCard.Rows, r => r.Label == "Defender – signatury" && r.Value == SecurityViewModel.FormatLocalDateTime(sigUtc));
 
@@ -518,7 +518,7 @@ public class SecurityPanelTests : IDisposable
             """);
         await vm.RefreshAsync();
 
-        avCard = vm.Cards.Single(c => c.Title == "Antivir");
+        avCard = vm.Cards.Single(c => c.Title == "Ochrana");
         Assert.Contains(avCard.Rows, r => r.Label == "Defender – ochrana v reálném čase" && r.Value == "nezjištěno");
         Assert.Contains(avCard.Rows, r => r.Label == "Defender – signatury" && r.Value == "nezjištěno");
     }
@@ -636,8 +636,8 @@ public class SecurityPanelTests : IDisposable
         var vm = new SecurityViewModel(service, configPath);
         await vm.RefreshAsync();
 
-        var wuCard = vm.Cards.Single(c => c.Title == "Windows Update a restart");
-        var rebootRow = wuCard.Rows.Single(r => r.Label == "Čeká na restart");
+        var sysCard = vm.Cards.Single(c => c.Title == "Systém a data");
+        var rebootRow = sysCard.Rows.Single(r => r.Label == "Čeká na restart");
         Assert.Equal(expectedText, rebootRow.Value);
     }
 
