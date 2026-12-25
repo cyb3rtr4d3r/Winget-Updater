@@ -45,7 +45,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
   - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
-- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`.
+- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*.
 
 ---
 
@@ -77,3 +77,45 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   - `errorMessage` (`string | null`)
 - **UI Historie:** Přístupné z horní lišty (tlačítko *Historie*), zobrazuje záznamy od nejnovějších (včetně filtru podle textu/stavu a rozlišení varianty `wpf` / `tauri`) + tlačítko *Otevřít soubor logu* a *Obnovit*.
 - **Testy:** Unit testy pro zápis/čtení JSONL, toleranci poškozených řádků a automatickou rotaci při překročení limitu.
+
+---
+
+## Fáze 4 — Zabezpečení (v0.5.0) *(jen WPF)*
+
+| ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
+|---|---|---|---|---|
+| F4.1 | Zdroj dat | `AppSettings.SecurityAgentConfig` (`securityAgentConfig`, `string?`) = cesta k `gui.json`; zadává se v aplikaci výběrem souboru. Bez cesty je přepínač Zabezpečení skrytý a aplikace se chová jako dříve | ✅ | — *(jen WPF)* |
+| F4.2 | Panel Zabezpečení | Přepínač Aktualizace / Zabezpečení (vzor: panel Historie). Karty Antivir, Firewall, Šifrování disku, Windows Update a restart, Vzdálená plocha, SMBv1; nahoře zařízení, čas a stáří sběru; neutrální zobrazení stavů (`zapnuto` / `vypnuto` / `nezjištěno`) | ✅ | — *(jen WPF)* |
+| F4.3 | Audit nyní | Spuštění naplánované úlohy z `gui.json` přes `schtasks.exe /run /tn`, zobrazení průběhu, ukončení po novějším `lastAttempt.at`, limit 10 min, okamžitá chyba při nenulovém návratovém kódu; vypnuto při běhu jako správce | ✅ | — *(jen WPF)* |
+| F4.4 | Nabídka po aktualizaci | Souhrn dávky (`ShowSummaryBanner`) nabídne tlačítko *Spustit audit*, pokud je panel nastavený a alespoň jeden balíček uspěl | ✅ | — *(jen WPF)* |
+| F4.5 | Odkaz na portál | Tlačítko s viditelnou `https` doménou z `portalUrl`; bez platné `portalUrl` skryté | ✅ | — *(jen WPF)* |
+| F4.6 | Testy panelu Zabezpečení | Unit testy pro čtení/validaci `gui.json` a `status.json`, stavy panelu, stáří dat, bezpečnostní kontroly cest/URL/názvu úlohy, argumenty `schtasks`, polling a zpětnou kompatibilitu `settings-wpf.json` | ✅ | — *(jen WPF)* |
+
+### Kontrakt panelu Zabezpečení (schema 1)
+- Neznámé JSON klíče se ignorují, každé pole smí být `null`. Časy jsou ISO 8601 UTC a zobrazují se v místním čase.
+- Validace konfigurace (`gui.json`): `taskName` musí odpovídat `\A\\[\w .-]+(\\[\w .-]+)*\z`, `statusFile` musí být lokální cesta `X:\…` (bez UNC, `\\?\`, `\\.\` a `..`), `portalUrl` musí být absolutní `https` URL bez přihlašovacích údajů.
+- Čtení souborů s `FileShare.ReadWrite | FileShare.Delete`, limit 1 MB, při `IOException` 5 pokusů po 200 ms. Texty ze souboru se zobrazují jen jako prostý text zkrácený na 200 znaků.
+- `bitlocker[].protection`: `On`, `Off`, `Unknown` (jiná hodnota = `nezjištěno`). `lastAttempt.delivered` je po neúspěšném pokusu `null`.
+
+```json
+{"schema": 1, "taskName": "\\Example\\Device audit", "statusFile": "C:\\ProgramData\\Example\\public\\status.json", "portalUrl": "https://portal.example/devices"}
+```
+
+```json
+{
+  "schema": 1,
+  "device": "DEMO-PC",
+  "lastAttempt": {"at": "2026-12-20T18:01:10Z", "ok": true, "error": null, "delivered": true},
+  "collectedAt": "2026-12-20T18:00:08Z",
+  "os": {"caption": "Microsoft Windows 11 Pro", "build": "26300", "lastBoot": "2026-12-14T05:26:14Z"},
+  "updates": {"lastInstall": "2026-12-19T22:46:25Z", "rebootPending": false},
+  "antivirus": [{"name": "Example AV", "enabled": true, "outdated": false}],
+  "defender": null,
+  "firewall": {"Domain": true, "Private": true, "Public": true},
+  "bitlocker": [{"mount": "C:", "protection": "Off"}],
+  "rdp": {"enabled": true, "nla": true},
+  "smb1": false,
+  "outdatedCount": 4,
+  "collectErrors": 0
+}
+```

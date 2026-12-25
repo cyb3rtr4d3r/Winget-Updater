@@ -4,6 +4,15 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.5.0] - 2026-12-25
+
+### Přidáno
+- **WPF-UI (`F4.1–F4.6`)**: Volitelný panel **Zabezpečení** (`SecurityPanel`, `SecurityViewModel`, `SecurityStatusService`) napojený přes volitelný konfigurační soubor `gui.json` (`securityAgentConfig` v `settings-wpf.json`, bez nastavené cesty zůstává přepínač skrytý).
+  - Neutrální zobrazení šesti karet (*Antivir*, *Firewall*, *Šifrování disku*, *Windows Update a restart*, *Vzdálená plocha*, *SMBv1*) se stavy `zapnuto` / `vypnuto` / `nezjištěno`, hlavičkou zařízení, místním časem a stářím sběru.
+  - Spouštění naplánované úlohy (*Audit nyní*) přes `schtasks.exe /run /tn` s čekáním na novější `lastAttempt.at` (limit 10 min, vypnuto při běhu jako správce), nabídka *Spustit audit* po úspěšné dávkové aktualizaci a tlačítko pro otevření `https` portálu s viditelnou doménou.
+  - Bezpečnostní validace názvu úlohy, lokální cesty ke stavovému souboru a `https` URL, čtení s `FileShare.ReadWrite | FileShare.Delete` (limit 1 MB, 5 pokusů při `IOException`) a zkracování textů na 200 znaků.
+- **Testy**: Rozšířeno na **57 xUnit testů** (nová sada `SecurityPanelTests` a vzorové JSON soubory v `tests/WingetUpdater.Tests/Samples/`).
+
 ## [0.4.0] - 2026-12-13
 
 ### Přidáno
