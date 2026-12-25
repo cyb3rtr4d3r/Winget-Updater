@@ -20,6 +20,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private readonly AppSettingsStore _settingsStore;
     private readonly Action<ApplicationTheme, string> _applyAppearanceAction;
+    private bool _isApplyingAppearance;
+
+    public event Action<bool>? FollowSystemThemeChanged;
 
     public SettingsViewModel(
         AppSettingsStore settingsStore,
@@ -40,7 +43,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeDisplayText))]
+    [NotifyPropertyChangedFor(nameof(FollowSystemTheme))]
     private string _themePreference;
+
+    public bool FollowSystemTheme =>
+        string.Equals(ThemePreference, "System", StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeDisplayText))]
@@ -83,36 +90,41 @@ public sealed partial class SettingsViewModel : ObservableObject
             IsDarkTheme = effectiveTheme == ApplicationTheme.Dark;
         }
 
-        _applyAppearanceAction(effectiveTheme, AccentSource);
+        InvokeApplyAppearance(effectiveTheme, AccentSource);
     }
 
-    public void HandleSystemThemeChanged()
+    public void HandleSystemThemeChanged(ApplicationTheme? changedTheme = null)
     {
-        if (!string.Equals(ThemePreference, "System", StringComparison.OrdinalIgnoreCase))
+        if (_isApplyingAppearance || !FollowSystemTheme)
         {
             return;
         }
 
-        var current = ApplicationThemeManager.GetAppTheme();
+        var current = changedTheme ?? ApplicationThemeManager.GetAppTheme();
         if (current == ApplicationTheme.Unknown)
         {
             current = ApplicationTheme.Dark;
         }
 
         IsDarkTheme = current == ApplicationTheme.Dark;
-        _applyAppearanceAction(current, AccentSource);
+        InvokeApplyAppearance(current, AccentSource);
     }
 
     [RelayCommand]
     public void ToggleTheme()
     {
+        bool wasFollowingSystem = FollowSystemTheme;
         IsDarkTheme = !IsDarkTheme;
         ThemePreference = IsDarkTheme ? "Dark" : "Light";
 
         var targetTheme = IsDarkTheme ? ApplicationTheme.Dark : ApplicationTheme.Light;
-        _applyAppearanceAction(targetTheme, AccentSource);
+        InvokeApplyAppearance(targetTheme, AccentSource);
 
         _settingsStore.Update(s => s with { ThemePreference = ThemePreference });
+        if (wasFollowingSystem)
+        {
+            FollowSystemThemeChanged?.Invoke(false);
+        }
     }
 
     [RelayCommand]
@@ -126,9 +138,27 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         AccentSource = normalized;
         var targetTheme = IsDarkTheme ? ApplicationTheme.Dark : ApplicationTheme.Light;
-        _applyAppearanceAction(targetTheme, AccentSource);
+        InvokeApplyAppearance(targetTheme, AccentSource);
 
         _settingsStore.Update(s => s with { AccentSource = normalized });
+    }
+
+    private void InvokeApplyAppearance(ApplicationTheme theme, string accentSource)
+    {
+        if (_isApplyingAppearance)
+        {
+            return;
+        }
+
+        _isApplyingAppearance = true;
+        try
+        {
+            _applyAppearanceAction(theme, accentSource);
+        }
+        finally
+        {
+            _isApplyingAppearance = false;
+        }
     }
 
     public static void ApplyAppearanceDefault(ApplicationTheme theme, string accentSource)

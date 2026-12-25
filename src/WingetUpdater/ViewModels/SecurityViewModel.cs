@@ -25,6 +25,7 @@ public sealed partial class SecurityViewModel : ObservableObject
     private SecurityAgentConfig? _loadedConfig;
     private SecurityStatus? _lastStatus;
     private CancellationTokenSource? _auditCts;
+    private Task? _inFlightRefreshTask;
 
     public SecurityViewModel(
         ISecurityStatusService service,
@@ -208,7 +209,19 @@ public sealed partial class SecurityViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
+    {
+        if (_inFlightRefreshTask is { IsCompleted: false } existing)
+        {
+            return existing;
+        }
+
+        var task = RefreshCoreAsync();
+        _inFlightRefreshTask = task;
+        return task;
+    }
+
+    private async Task RefreshCoreAsync()
     {
         if (!IsConfigured)
         {
@@ -243,6 +256,7 @@ public sealed partial class SecurityViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+            _inFlightRefreshTask = null;
             OnPropertyChanged(nameof(CanRunAudit));
             RunAuditCommand.NotifyCanExecuteChanged();
         }
@@ -251,8 +265,37 @@ public sealed partial class SecurityViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunAudit))]
     public async Task RunAuditAsync()
     {
-        if (!CanRunAudit || _loadedConfig?.TaskName is null || _loadedConfig.StatusFile is null)
+        if (IsAuditRunning)
         {
+            return;
+        }
+
+        if (_inFlightRefreshTask is { IsCompleted: false } pendingRefresh)
+        {
+            await pendingRefresh;
+        }
+        else if (_loadedConfig is null && IsConfigured)
+        {
+            await RefreshAsync();
+        }
+
+        if (IsRunningAsAdministrator)
+        {
+            AuditErrorMessage = "Audit nelze spustit, protože aplikace běží jako správce.";
+            return;
+        }
+
+        if (!IsConfigured)
+        {
+            AuditErrorMessage = "Konfigurace auditu (gui.json) není nastavena.";
+            return;
+        }
+
+        if (_loadedConfig?.TaskName is null
+            || _loadedConfig.StatusFile is null
+            || !SecurityStatusService.IsValidTaskName(_loadedConfig.TaskName))
+        {
+            AuditErrorMessage = PrimaryStateMessage ?? "Audit nelze spustit: konfigurace není platná.";
             return;
         }
 
@@ -701,6 +744,18 @@ public sealed partial class SecurityViewModel : ObservableObject
         return null;
     }
 
+    public void RefreshRelativeTimes()
+    {
+        if (_lastStatus is null)
+        {
+            return;
+        }
+
+        CollectedAgeText = FormatAge(_lastStatus.CollectedAt, _service.UtcNow);
+        StaleDataMessage = FormatStaleWarning(_lastStatus.CollectedAt, _service.UtcNow);
+        UpdateSummaries(_lastStatus);
+    }
+
     public static string FormatAge(DateTimeOffset? collectedAt, DateTimeOffset nowUtc)
     {
         if (collectedAt is null)
@@ -709,14 +764,9 @@ public sealed partial class SecurityViewModel : ObservableObject
         }
 
         TimeSpan age = nowUtc - collectedAt.Value;
-        if (age < TimeSpan.Zero)
-        {
-            return "právě teď";
-        }
-
         if (age.TotalMinutes < 1)
         {
-            return "méně než minutu";
+            return "právě teď";
         }
 
         if (age.TotalHours < 1)

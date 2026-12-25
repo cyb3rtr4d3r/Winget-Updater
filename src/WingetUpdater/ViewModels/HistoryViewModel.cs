@@ -12,18 +12,21 @@ public sealed partial class HistoryViewModel : ObservableObject
     private readonly IAuditLogService _auditLogService;
     private readonly Func<string, bool> _isPackageCurrentlyAvailable;
     private readonly Func<string, Task> _retryPackageAsync;
+    private readonly Func<bool> _isBusy;
     private readonly Action<string> _reportStatus;
 
     public HistoryViewModel(
         IAuditLogService auditLogService,
         Func<string, bool> isPackageCurrentlyAvailable,
         Func<string, Task> retryPackageAsync,
-        Action<string>? reportStatus = null)
+        Action<string>? reportStatus = null,
+        Func<bool>? isBusy = null)
     {
         _auditLogService = auditLogService;
         _isPackageCurrentlyAvailable = isPackageCurrentlyAvailable;
         _retryPackageAsync = retryPackageAsync;
         _reportStatus = reportStatus ?? (_ => { });
+        _isBusy = isBusy ?? (() => false);
 
         FilteredView = CollectionViewSource.GetDefaultView(Entries);
         FilteredView.Filter = FilterEntry;
@@ -109,6 +112,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(AuditLogFilePath));
         OnPropertyChanged(nameof(RecentEntries));
+        RetryEntryCommand.NotifyCanExecuteChanged();
     }
 
     public void RefreshRetryAvailability()
@@ -117,12 +121,22 @@ public sealed partial class HistoryViewModel : ObservableObject
         {
             item.CanRetry = ComputeCanRetry(item.Action, item.Status, item.PackageId);
         }
+
+        RetryEntryCommand.NotifyCanExecuteChanged();
     }
 
-    [RelayCommand]
+    public void NotifyBusyStateChanged()
+    {
+        RetryEntryCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanExecuteRetryEntry(AuditLogItemViewModel? item) =>
+        item is { CanRetry: true } && !_isBusy();
+
+    [RelayCommand(CanExecute = nameof(CanExecuteRetryEntry))]
     private async Task RetryEntryAsync(AuditLogItemViewModel? item)
     {
-        if (item is null || !item.CanRetry || string.IsNullOrWhiteSpace(item.PackageId))
+        if (!CanExecuteRetryEntry(item) || string.IsNullOrWhiteSpace(item!.PackageId))
         {
             return;
         }

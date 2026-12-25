@@ -46,6 +46,7 @@
 
                 <Grid Margin="0,0,8,0">
                     <ui:Button x:Name="OptionsButton"
+                               PreviewMouseLeftButtonDown="OptionsButton_PreviewMouseLeftButtonDown"
                                Command="{Binding ToggleOptionsPopupCommand}"
                                IsEnabled="{Binding CanInteractWithList}"
                                ToolTip="Možnosti winget a výběr balíčků"
@@ -56,7 +57,8 @@
                         </StackPanel>
                     </ui:Button>
 
-                    <Popup PlacementTarget="{Binding ElementName=OptionsButton}"
+                    <Popup x:Name="OptionsPopup"
+                           PlacementTarget="{Binding ElementName=OptionsButton}"
                            Placement="Bottom"
                            IsOpen="{Binding IsOptionsPopupOpen, Mode=TwoWay}"
                            StaysOpen="False"
@@ -348,28 +350,29 @@
                                                ToolTip="{Binding Id}" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="{Binding CurrentVersion}"
-                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="12"
-                                               TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text=" → "
-                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                               VerticalAlignment="Center" />
+                                <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,4,1">
+                                        <TextBlock Text="{Binding CurrentVersion}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text=" →"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
                                             CornerRadius="4"
                                             Padding="6,2"
+                                            Margin="0,1,0,1"
                                             VerticalAlignment="Center">
                                         <TextBlock Text="{Binding AvailableVersion}"
                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                    FontFamily="Cascadia Mono, Consolas"
                                                    FontWeight="SemiBold"
-                                                   FontSize="12"
-                                                   TextTrimming="CharacterEllipsis" />
+                                                   FontSize="12" />
                                     </Border>
-                                </StackPanel>
+                                </WrapPanel>
 
                                 <Border Grid.Column="3"
                                         Background="{DynamicResource ControlFillColorTertiaryBrush}"
@@ -528,14 +531,36 @@
                 Padding="15,11">
             <Grid>
                 <!-- Normal Idle Footer -->
-                <Grid Visibility="{Binding IsUpdating, Converter={StaticResource InverseBoolToVis}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <DockPanel LastChildFill="True"
+                           Visibility="{Binding IsUpdating, Converter={StaticResource InverseBoolToVis}}">
+                    <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <ui:Button Content="Výstup winget"
+                                   Command="{Binding ToggleLogExpandedCommand}"
+                                   Margin="0,2,6,2"
+                                   Padding="10,6" />
+
+                        <ui:Button Content="Spustit audit"
+                                   Command="{Binding RunPostUpgradeAuditCommand}"
+                                   Visibility="{Binding ShowPostUpgradeAuditOffer, Converter={StaticResource BoolToVis}}"
+                                   Margin="0,2,6,2"
+                                   Padding="10,6" />
+
+                        <ui:Button Content="Zopakovat neúspěšné"
+                                   Command="{Binding RetryFailedCommand}"
+                                   Visibility="{Binding HasFailedPackages, Converter={StaticResource BoolToVis}}"
+                                   Margin="0,2,6,2"
+                                   Padding="10,6" />
+
+                        <ui:Button Command="{Binding UpgradeSelectedCommand}"
+                                   Appearance="Primary"
+                                   Margin="0,2,0,2"
+                                   Padding="12,6">
+                            <TextBlock Text="{Binding UpgradeButtonText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </ui:Button>
+                    </WrapPanel>
 
                     <!-- Left: Either Summary or Selection + Active Options -->
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Visibility="{Binding ShowSummaryBanner, Converter={StaticResource InverseBoolToVis}}"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis">
@@ -546,8 +571,8 @@
 
                         <TextBlock Visibility="{Binding ShowSummaryBanner, Converter={StaticResource BoolToVis}}"
                                    VerticalAlignment="Center"
-                                   FontSize="13"
-                                   TextTrimming="CharacterEllipsis">
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap">
                             <Run Text="Dokončeno: " FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <Run Text="{Binding SucceededCount, Mode=OneWay}" FontWeight="Bold" Foreground="#107C10" />
                             <Run Text=" úspěšných" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -559,32 +584,7 @@
                             <Run Text=" zrušených" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                         </TextBlock>
                     </StackPanel>
-
-                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:Button Content="Výstup winget"
-                                   Command="{Binding ToggleLogExpandedCommand}"
-                                   Margin="0,0,8,0"
-                                   Padding="12,7" />
-
-                        <ui:Button Content="Spustit audit"
-                                   Command="{Binding RunPostUpgradeAuditCommand}"
-                                   Visibility="{Binding ShowPostUpgradeAuditOffer, Converter={StaticResource BoolToVis}}"
-                                   Margin="0,0,8,0"
-                                   Padding="12,7" />
-
-                        <ui:Button Content="Zopakovat neúspěšné"
-                                   Command="{Binding RetryFailedCommand}"
-                                   Visibility="{Binding HasFailedPackages, Converter={StaticResource BoolToVis}}"
-                                   Margin="0,0,8,0"
-                                   Padding="12,7" />
-
-                        <ui:Button Command="{Binding UpgradeSelectedCommand}"
-                                   Appearance="Primary"
-                                   Padding="14,7">
-                            <TextBlock Text="{Binding UpgradeButtonText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        </ui:Button>
-                    </WrapPanel>
-                </Grid>
+                </DockPanel>
 
                 <!-- Running Upgrade Footer -->
                 <Grid Visibility="{Binding IsUpdating, Converter={StaticResource BoolToVis}}">

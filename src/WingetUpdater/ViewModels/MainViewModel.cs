@@ -72,7 +72,8 @@ public sealed partial class MainViewModel : ObservableObject
             _auditLogService,
             IsPackageAvailable,
             RetryPackageByIdAsync,
-            msg => StatusMessage = msg);
+            msg => StatusMessage = msg,
+            () => IsBusy);
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
@@ -130,7 +131,12 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isOptionsPopupOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyState))]
     private DateTimeOffset? _lastCheckedUtc;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyState))]
+    private bool _wasLastRefreshCancelled;
 
     [ObservableProperty]
     private string _searchText = string.Empty;
@@ -200,6 +206,7 @@ public sealed partial class MainViewModel : ObservableObject
     private int _cancelledCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyState))]
     private string? _errorBannerMessage;
 
     public bool IsDarkTheme => Settings.IsDarkTheme;
@@ -228,7 +235,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public int TotalCount => Packages.Count;
 
-    public bool HasUpdatesBadge => TotalCount > 0;
+    public int RemainingCount => Packages.Count(p => p.Status != PackageUpgradeStatus.Succeeded);
+
+    public bool HasUpdatesBadge => RemainingCount > 0;
 
     public int SelectedCount => Packages.Count(p => p.IsSelected);
 
@@ -238,19 +247,19 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
-            var unpinned = Packages.Where(p => !p.IsPinned).ToList();
-            if (unpinned.Count == 0)
+            var eligible = Packages.Where(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded).ToList();
+            if (eligible.Count == 0)
             {
                 return false;
             }
 
-            int selected = unpinned.Count(p => p.IsSelected);
+            int selected = eligible.Count(p => p.IsSelected);
             if (selected == 0)
             {
                 return false;
             }
 
-            return selected == unpinned.Count ? true : null;
+            return selected == eligible.Count ? true : null;
         }
         set
         {
@@ -265,7 +274,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string SelectionSummaryText => $"Vybráno {SelectedCount} z {TotalCount}";
+    public string SelectionSummaryText => $"Vybráno {SelectedCount} z {RemainingCount}";
 
     public string ActiveOptionsSummary
     {
@@ -308,13 +317,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool ShowPostUpgradeAuditOffer => ShowSummaryBanner && Security.IsConfigured && SucceededCount > 0;
 
-    public bool IsEmptyState => !IsLoading && TotalCount == 0 && string.IsNullOrWhiteSpace(ErrorBannerMessage);
+    public bool IsEmptyState =>
+        !IsLoading
+        && LastCheckedUtc is not null
+        && !WasLastRefreshCancelled
+        && TotalCount == 0
+        && string.IsNullOrWhiteSpace(ErrorBannerMessage);
 
     public string UpgradeButtonText
     {
         get
         {
-            if (TotalCount == 0)
+            if (RemainingCount == 0)
             {
                 return "Aktualizovat";
             }
@@ -324,8 +338,8 @@ public sealed partial class MainViewModel : ObservableObject
                 return "Vyberte balíčky";
             }
 
-            return SelectedCount == TotalCount
-                ? $"Aktualizovat vše ({TotalCount})"
+            return SelectedCount == RemainingCount
+                ? $"Aktualizovat vše ({RemainingCount})"
                 : $"Aktualizovat vybrané ({SelectedCount})";
         }
     }
@@ -338,7 +352,9 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public bool IsPackageAvailable(string packageId) =>
-        Packages.Any(p => string.Equals(p.Id, packageId, StringComparison.OrdinalIgnoreCase));
+        Packages.Any(p =>
+            p.Status != PackageUpgradeStatus.Succeeded
+            && string.Equals(p.Id, packageId, StringComparison.OrdinalIgnoreCase));
 
     public async Task UpgradeAllFromHomeAsync()
     {
@@ -367,6 +383,10 @@ public sealed partial class MainViewModel : ObservableObject
         NavigateTo(AppPage.Updates);
         await UpgradeSingleAsync(target);
     }
+
+    partial void OnIsLoadingChanged(bool value) => History.NotifyBusyStateChanged();
+
+    partial void OnIsUpdatingChanged(bool value) => History.NotifyBusyStateChanged();
 
     partial void OnSearchTextChanged(string value)
     {
@@ -507,6 +527,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void NotifySelectionProperties()
     {
         OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(RemainingCount));
         OnPropertyChanged(nameof(HasUpdatesBadge));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(PinnedCount));
@@ -551,6 +572,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsLoading = true;
         ErrorBannerMessage = null;
+        WasLastRefreshCancelled = false;
         HasSummary = false;
         SucceededCount = 0;
         FailedCount = 0;
@@ -589,6 +611,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            WasLastRefreshCancelled = true;
             StatusMessage = "Načítání aktualizací bylo zrušeno.";
             AppendLog("Načítání aktualizací bylo zrušeno uživatelem.");
         }
@@ -614,7 +637,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        foreach (var item in Packages.Where(p => !p.IsPinned))
+        foreach (var item in Packages.Where(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded))
         {
             item.IsSelected = true;
         }
@@ -887,6 +910,7 @@ public sealed partial class MainViewModel : ObservableObject
                 + (CancelledCount > 0 ? $", {CancelledCount} zrušených" : string.Empty);
             StatusMessage = ProgressLabel;
             AppendLog($"=== Souhrn: {ProgressLabel} ===");
+            History.RefreshRetryAvailability();
             NotifySelectionProperties();
         }
     }
@@ -940,11 +964,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         NavigateTo(AppPage.Security);
-        await Security.RefreshAsync();
-        if (Security.CanRunAudit)
-        {
-            await Security.RunAuditAsync();
-        }
+        await Security.RunAuditAsync();
     }
 
     [RelayCommand]

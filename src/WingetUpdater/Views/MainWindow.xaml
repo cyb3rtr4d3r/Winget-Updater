@@ -80,7 +80,7 @@
                         <ui:SymbolIcon Symbol="ArrowDownload24" />
                     </ui:NavigationViewItem.Icon>
                     <ui:NavigationViewItem.InfoBadge>
-                        <ui:InfoBadge Value="{Binding TotalCount, Mode=OneWay}"
+                        <ui:InfoBadge Value="{Binding RemainingCount, Mode=OneWay}"
                                       Severity="Informational"
                                       Visibility="{Binding HasUpdatesBadge, Converter={StaticResource BoolToVis}}" />
                     </ui:NavigationViewItem.InfoBadge>

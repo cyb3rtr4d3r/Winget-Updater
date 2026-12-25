@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using WingetUpdater.Models;
 using WingetUpdater.Services;
 using WingetUpdater.ViewModels;
@@ -16,12 +18,13 @@ public partial class MainWindow : FluentWindow
 
     private readonly MainViewModel _viewModel;
     private readonly AppPageProvider _pageProvider;
+    private readonly DispatcherTimer _relativeTimeTimer;
+    private bool _isHomePageActive = true;
+    private bool _isWatchingSystemTheme;
 
     public MainWindow()
     {
         InitializeComponent();
-
-        SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: false);
 
         _viewModel = new MainViewModel(
             new WingetService(),
@@ -42,12 +45,27 @@ public partial class MainWindow : FluentWindow
 
         RootNavigation.SetPageProviderService(_pageProvider);
         _viewModel.NavigationRequested += OnNavigationRequested;
+        _viewModel.Settings.FollowSystemThemeChanged += UpdateSystemThemeWatch;
+        ApplicationThemeManager.Changed += OnApplicationThemeChanged;
+
+        _relativeTimeTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMinutes(1)
+        };
+        _relativeTimeTimer.Tick += (_, _) =>
+        {
+            if (_isHomePageActive && WindowState != WindowState.Minimized)
+            {
+                _viewModel.Home.RefreshRelativeTimes();
+            }
+        };
 
         RestoreWindowPlacement(_viewModel.CurrentSettings);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         SizeChanged += MainWindow_SizeChanged;
+        StateChanged += MainWindow_StateChanged;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
     }
 
@@ -136,13 +154,47 @@ public partial class MainWindow : FluentWindow
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        UpdateSystemThemeWatch(_viewModel.Settings.FollowSystemTheme);
         _viewModel.InitializeThemeState();
         UpdatePaneResponsiveness(ActualWidth);
         RootNavigation.Navigate(typeof(HomePage));
+        _relativeTimeTimer.Start();
 
         // Load Security concurrently without ever delaying the Updates refresh.
         _ = LoadSecuritySafelyAsync();
         await _viewModel.RefreshAsync();
+    }
+
+    private void UpdateSystemThemeWatch(bool followSystem)
+    {
+        if (followSystem && !_isWatchingSystemTheme)
+        {
+            SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: false);
+            _isWatchingSystemTheme = true;
+        }
+        else if (!followSystem && _isWatchingSystemTheme)
+        {
+            SystemThemeWatcher.UnWatch(this);
+            _isWatchingSystemTheme = false;
+        }
+    }
+
+    private void OnApplicationThemeChanged(ApplicationTheme currentApplicationTheme, Color systemAccent)
+    {
+        _viewModel.Settings.HandleSystemThemeChanged(currentApplicationTheme);
+    }
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            _relativeTimeTimer.Stop();
+        }
+        else if (_isHomePageActive)
+        {
+            _viewModel.Home.RefreshRelativeTimes();
+            _relativeTimeTimer.Start();
+        }
     }
 
     private async Task LoadSecuritySafelyAsync()
@@ -162,6 +214,21 @@ public partial class MainWindow : FluentWindow
 
     private void RootNavigation_Navigated(NavigationView sender, NavigatedEventArgs args)
     {
+        _isHomePageActive = args.Page is HomePage;
+
+        if (_isHomePageActive)
+        {
+            _viewModel.Home.RefreshRelativeTimes();
+            if (WindowState != WindowState.Minimized)
+            {
+                _relativeTimeTimer.Start();
+            }
+        }
+        else
+        {
+            _relativeTimeTimer.Stop();
+        }
+
         if (args.Page is SecurityPage)
         {
             _ = LoadSecuritySafelyAsync();
@@ -174,6 +241,15 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
+        _relativeTimeTimer.Stop();
+        ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
+        _viewModel.Settings.FollowSystemThemeChanged -= UpdateSystemThemeWatch;
+        if (_isWatchingSystemTheme)
+        {
+            SystemThemeWatcher.UnWatch(this);
+            _isWatchingSystemTheme = false;
+        }
+
         bool isMaximized = WindowState == WindowState.Maximized;
         Rect bounds = isMaximized ? RestoreBounds : new Rect(Left, Top, Width, Height);
 

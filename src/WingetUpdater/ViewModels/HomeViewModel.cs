@@ -59,7 +59,22 @@ public sealed partial class HomeViewModel : ObservableObject
                 return _main.ProgressLabel;
             }
 
-            int count = _main.TotalCount;
+            if (!string.IsNullOrWhiteSpace(_main.ErrorBannerMessage))
+            {
+                return "Kontrola aktualizací selhala";
+            }
+
+            if (_main.WasLastRefreshCancelled)
+            {
+                return "Kontrola aktualizací byla zrušena";
+            }
+
+            int count = _main.RemainingCount;
+            if (_main.LastCheckedUtc is null && count == 0)
+            {
+                return "Aktualizace ještě nebyly zkontrolovány";
+            }
+
             return count switch
             {
                 0 => "Všechny aplikace jsou aktuální",
@@ -79,20 +94,31 @@ public sealed partial class HomeViewModel : ObservableObject
                 return "Načítám dostupné aktualizace přes winget…";
             }
 
+            if (!string.IsNullOrWhiteSpace(_main.ErrorBannerMessage))
+            {
+                return _main.ErrorBannerMessage;
+            }
+
+            if (_main.WasLastRefreshCancelled)
+            {
+                return "Spusťte kontrolu znovu na stránce Aktualizace.";
+            }
+
             string checkedPart = _main.LastCheckedUtc is DateTimeOffset checkedAt
                 ? $"Zkontrolováno {SecurityViewModel.FormatAge(checkedAt, _utcNowProvider())}."
                 : "Ještě nezkontrolováno.";
 
-            if (_main.TotalCount == 0)
+            var remaining = _main.Packages.Where(p => p.Status != Models.PackageUpgradeStatus.Succeeded).ToList();
+            if (remaining.Count == 0)
             {
                 return checkedPart;
             }
 
-            var preview = _main.Packages.Take(4).Select(p => p.Name).ToList();
+            var preview = remaining.Take(4).Select(p => p.Name).ToList();
             string names = string.Join(", ", preview);
-            if (_main.TotalCount > 4)
+            if (remaining.Count > 4)
             {
-                names += $" a dalších {_main.TotalCount - 4}";
+                names += $" a dalších {remaining.Count - 4}";
             }
 
             return $"{names}. {checkedPart}";
@@ -102,7 +128,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool CanUpgradeAllFromHome =>
         !_main.IsLoading
         && !_main.IsUpdating
-        && _main.Packages.Any(p => !p.IsPinned);
+        && _main.Packages.Any(p => !p.IsPinned && p.Status != Models.PackageUpgradeStatus.Succeeded);
 
     public string AuditHeadline => _security.AuditHeadlineText;
 
@@ -142,15 +168,26 @@ public sealed partial class HomeViewModel : ObservableObject
         await _security.RunAuditAsync();
     }
 
+    public void RefreshRelativeTimes()
+    {
+        _security.RefreshRelativeTimes();
+        OnPropertyChanged(nameof(UpdatesSubtext));
+        OnPropertyChanged(nameof(AuditHeadline));
+        OnPropertyChanged(nameof(AuditSubtext));
+    }
+
     private void OnMainPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.TotalCount)
+            or nameof(MainViewModel.RemainingCount)
             or nameof(MainViewModel.SelectedCount)
             or nameof(MainViewModel.PinnedCount)
             or nameof(MainViewModel.IsLoading)
             or nameof(MainViewModel.IsUpdating)
             or nameof(MainViewModel.ProgressLabel)
-            or nameof(MainViewModel.LastCheckedUtc))
+            or nameof(MainViewModel.LastCheckedUtc)
+            or nameof(MainViewModel.ErrorBannerMessage)
+            or nameof(MainViewModel.WasLastRefreshCancelled))
         {
             OnPropertyChanged(nameof(UpdatesHeadline));
             OnPropertyChanged(nameof(UpdatesSubtext));
