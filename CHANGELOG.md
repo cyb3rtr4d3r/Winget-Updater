@@ -4,6 +4,17 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.6.1] - 2026-12-26
+
+### Opraveno
+- **WPF-UI**: Tlačítka *Audit nyní* na Přehledu a *Spustit audit* po aktualizaci nyní počkají na případné probíhající sdílené načtení v `SecurityViewModel.RefreshAsync` (a pokud audit spustit nelze, zobrazí konkrétní důvod).
+- **WPF-UI**: Přehled (`UpdatesHeadline`) i prázdný stav stránky *Aktualizace* (`IsEmptyState`) rozlišují stavy *ještě nezkontrolováno*, *kontrola selhala*, *kontrola zrušena* a *vše aktuální*.
+- **WPF-UI**: Úspěšně aktualizované balíčky (`Succeeded`) se již nezapočítávají do zbývajícího počtu (`RemainingCount`), odznaku v menu, výběru *Vybrat vše* / *Aktualizovat vše* ani do nabídky *Zopakovat* v Historii (dostupnost se přepočítává i po dokončení dávky).
+- **WPF-UI**: Dynamické sledování motivu Windows (`SystemThemeWatcher`) běží jen při volbě `System`, při změně motivu za běhu aplikuje i odpovídající vlastní barvu a chrání se proti rekurzivnímu volání `ApplicationThemeManager.Changed`.
+- **WPF-UI**: Relativní stáří kontroly a auditu na Přehledu se obnovuje při otevření Přehledu a jednou za minutu (při viditelném okně); interval pod 1 minutu zobrazuje *právě teď*.
+- **WPF-UI**: Druhé kliknutí na *Možnosti* čistě zavře rozbalovací nabídku (`OptionsPopup`), tlačítko *Zopakovat* v Historii je zakázáno při běžící operaci a dlouhé verze v seznamu se při úzkém okně (`820 × 560`) zalomí bez oříznutí.
+- **Testy**: Rozšířeno na **84 xUnit testů** (regresní testy pro všechny opravy revize + STA layout test všech pěti stránek s naplněnými daty a `Measure/Arrange/UpdateLayout`).
+
 ## [0.6.0] - 2026-12-26
 
 ### Přidáno
