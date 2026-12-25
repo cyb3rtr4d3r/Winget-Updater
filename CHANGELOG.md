@@ -11,7 +11,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
   - Neutrální zobrazení šesti karet (*Antivir*, *Firewall*, *Šifrování disku*, *Windows Update a restart*, *Vzdálená plocha*, *SMBv1*) se stavy `zapnuto` / `vypnuto` / `nezjištěno`, hlavičkou zařízení, místním časem a stářím sběru.
   - Spouštění naplánované úlohy (*Audit nyní*) přes `schtasks.exe /run /tn` s čekáním na novější `lastAttempt.at` (limit 10 min, vypnuto při běhu jako správce), nabídka *Spustit audit* po úspěšné dávkové aktualizaci a tlačítko pro otevření `https` portálu s viditelnou doménou.
   - Bezpečnostní validace názvu úlohy, lokální cesty ke stavovému souboru a `https` URL, čtení s `FileShare.ReadWrite | FileShare.Delete` (limit 1 MB, 5 pokusů při `IOException`) a zkracování textů na 200 znaků.
-- **Testy**: Rozšířeno na **57 xUnit testů** (nová sada `SecurityPanelTests` a vzorové JSON soubory v `tests/WingetUpdater.Tests/Samples/`).
+- **Testy**: Rozšířeno na **63 xUnit testů** (nová sada `SecurityPanelTests` a vzorové JSON soubory v `tests/WingetUpdater.Tests/Samples/`).
 
 ## [0.4.0] - 2026-12-13
 

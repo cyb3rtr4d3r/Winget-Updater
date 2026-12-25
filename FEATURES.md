@@ -96,6 +96,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 - Validace konfigurace (`gui.json`): `taskName` musí odpovídat `\A\\[\w .-]+(\\[\w .-]+)*\z`, `statusFile` musí být lokální cesta `X:\…` (bez UNC, `\\?\`, `\\.\` a `..`), `portalUrl` musí být absolutní `https` URL bez přihlašovacích údajů.
 - Čtení souborů s `FileShare.ReadWrite | FileShare.Delete`, limit 1 MB, při `IOException` 5 pokusů po 200 ms. Texty ze souboru se zobrazují jen jako prostý text zkrácený na 200 znaků.
 - `bitlocker[].protection`: `On`, `Off`, `Unknown` (jiná hodnota = `nezjištěno`). `lastAttempt.delivered` je po neúspěšném pokusu `null`.
+- `defender`: `null` nebo objekt `{"realtime": bool | null, "signatures": ISO 8601 UTC | null}` (např. `{"realtime": true, "signatures": "2026-12-20T03:00:00Z"}`).
 
 ```json
 {"schema": 1, "taskName": "\\Example\\Device audit", "statusFile": "C:\\ProgramData\\Example\\public\\status.json", "portalUrl": "https://portal.example/devices"}
@@ -110,7 +111,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   "os": {"caption": "Microsoft Windows 11 Pro", "build": "26300", "lastBoot": "2026-12-14T05:26:14Z"},
   "updates": {"lastInstall": "2026-12-19T22:46:25Z", "rebootPending": false},
   "antivirus": [{"name": "Example AV", "enabled": true, "outdated": false}],
-  "defender": null,
+  "defender": {"realtime": true, "signatures": "2026-12-20T03:00:00Z"},
   "firewall": {"Domain": true, "Private": true, "Public": true},
   "bitlocker": [{"mount": "C:", "protection": "Off"}],
   "rdp": {"enabled": true, "nla": true},
