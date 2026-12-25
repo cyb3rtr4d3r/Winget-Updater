@@ -1,0 +1,180 @@
+<Page x:Class="WingetUpdater.Views.Pages.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
+      mc:Ignorable="d"
+      Title="Nastavení"
+      d:DataContext="{d:DesignInstance Type=vm:MainViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,18,24,20">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Nastavení"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       Margin="0,0,0,16" />
+
+            <!-- Aktualizace -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Aktualizace (winget)"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,10" />
+
+                    <CheckBox Content="Tichá instalace (--silent)"
+                              IsChecked="{Binding UseSilent}"
+                              IsEnabled="{Binding CanInteractWithList}"
+                              Margin="0,0,0,8" />
+
+                    <CheckBox Content="Přijmout licence (--accept-package-agreements)"
+                              IsChecked="{Binding AcceptPackageAgreements}"
+                              IsEnabled="{Binding CanInteractWithList}"
+                              Margin="0,0,0,8" />
+
+                    <CheckBox Content="Zahrnout neznámé verze (--include-unknown)"
+                              IsChecked="{Binding IncludeUnknown}"
+                              IsEnabled="{Binding CanInteractWithList}"
+                              Margin="0,0,0,8" />
+
+                    <CheckBox Content="{Binding ShowPinnedLabel}"
+                              IsChecked="{Binding ShowPinned}"
+                              IsEnabled="{Binding CanInteractWithList}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Vzhled -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Vzhled"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,10" />
+
+                    <Grid Margin="0,4,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Motiv aplikace" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Settings.ThemeDisplayText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="1"
+                                   Content="Přepnout světlý / tmavý"
+                                   Command="{Binding Settings.ToggleThemeCommand}"
+                                   Padding="12,6" />
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,0,0,10" />
+
+                    <Grid Margin="0,2,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Barva ovládacích prvků" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Settings.AccentSourceDisplayText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton Content="Vlastní tyrkysová"
+                                         GroupName="AccentSourceGroup"
+                                         IsChecked="{Binding Settings.IsAppAccent, Mode=OneWay}"
+                                         Command="{Binding Settings.SetAccentSourceCommand}"
+                                         CommandParameter="app"
+                                         Margin="0,0,14,0" />
+                            <RadioButton Content="Podle Windows"
+                                         GroupName="AccentSourceGroup"
+                                         IsChecked="{Binding Settings.IsWindowsAccent, Mode=OneWay}"
+                                         Command="{Binding Settings.SetAccentSourceCommand}"
+                                         CommandParameter="windows" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Zabezpečení (gui.json) -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Zabezpečení"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Konfigurace auditu (gui.json)" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Security.ConfigFileDisplay}"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Security.ConfigFileDisplay}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Content="Vybrat soubor"
+                                       Click="BrowseConfigButton_Click"
+                                       Padding="12,6"
+                                       Margin="0,0,8,0" />
+                            <ui:Button Content="Odpojit"
+                                       Click="ClearConfigButton_Click"
+                                       Visibility="{Binding Security.IsConfigured, Converter={StaticResource BoolToVis}}"
+                                       Appearance="Secondary"
+                                       Padding="12,6" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- O aplikaci -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Winget-Updater (WPF-UI / .NET 10)"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Settings.AppVersionText}"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

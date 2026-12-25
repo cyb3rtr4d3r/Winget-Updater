@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 using WingetUpdater.Models;
 
 namespace WingetUpdater.ViewModels;
 
-public sealed class AuditLogItemViewModel
+public sealed partial class AuditLogItemViewModel : ObservableObject
 {
     private static readonly SolidColorBrush SucceededBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x10, 0x7C, 0x10)));
     private static readonly SolidColorBrush FailedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)));
@@ -16,12 +17,20 @@ public sealed class AuditLogItemViewModel
     private static readonly SolidColorBrush TauriBadgeBackground = Freeze(new SolidColorBrush(Color.FromArgb(0x28, 0x93, 0x33, 0xEA)));
     private static readonly SolidColorBrush TauriBadgeForeground = Freeze(new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)));
 
-    public AuditLogItemViewModel(AuditLogEntry entry)
+    public AuditLogItemViewModel(AuditLogEntry entry, bool canRetry = false)
     {
         Entry = entry;
+        _canRetry = canRetry;
     }
 
     public AuditLogEntry Entry { get; }
+
+    [ObservableProperty]
+    private bool _canRetry;
+
+    public bool HasErrorMessage => !string.IsNullOrWhiteSpace(Entry.ErrorMessage);
+
+    public bool IsFailed => Status == "failed";
 
     public string LocalTimestampText => FormatTimestamp(Entry.Timestamp);
 

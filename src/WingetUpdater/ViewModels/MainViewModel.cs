@@ -10,19 +10,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WingetUpdater.Models;
 using WingetUpdater.Services;
-using Wpf.Ui.Appearance;
-using Wpf.Ui.Controls;
 
 namespace WingetUpdater.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly IWingetService _wingetService;
-    private readonly ISettingsService _settingsService;
+    private readonly AppSettingsStore _settingsStore;
     private readonly IAuditLogService _auditLogService;
     private readonly Action<string> _copyToClipboard;
+    private readonly Func<DateTimeOffset> _utcNowProvider;
     private readonly StringBuilder _logBuffer = new();
-    private AppSettings _settings;
     private CancellationTokenSource? _activeCts;
     private bool _suppressReloadOnOptionChange;
     private bool _suppressSettingsSave;
@@ -32,84 +30,125 @@ public sealed partial class MainViewModel : ObservableObject
         ISettingsService? settingsService = null,
         Action<string>? copyToClipboard = null,
         IAuditLogService? auditLogService = null,
-        ISecurityStatusService? securityStatusService = null)
+        ISecurityStatusService? securityStatusService = null,
+        Action<Wpf.Ui.Appearance.ApplicationTheme, string>? applyAppearanceAction = null,
+        Func<DateTimeOffset>? utcNowProvider = null)
     {
         _wingetService = wingetService;
-        _settingsService = settingsService ?? new SettingsService();
+        _settingsStore = new AppSettingsStore(settingsService ?? new SettingsService());
         _auditLogService = auditLogService ?? new AuditLogService();
         _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
-        _settings = _settingsService.Load();
+        _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+
+        AppVersionText = ResolveAppVersion();
+
+        Settings = new SettingsViewModel(_settingsStore, AppVersionText, applyAppearanceAction);
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.IsDarkTheme))
+            {
+                OnPropertyChanged(nameof(IsDarkTheme));
+            }
+        };
 
         Security = new SecurityViewModel(
             securityStatusService ?? new SecurityStatusService(),
-            _settings.SecurityAgentConfig,
+            _settingsStore.Current.SecurityAgentConfig,
             OnSecurityConfigPathChanged);
+        Security.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SecurityViewModel.IsConfigured))
+            {
+                OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
+            }
+
+            if (e.PropertyName is nameof(SecurityViewModel.IsAuditRunning))
+            {
+                OnPropertyChanged(nameof(IsAnyWorkRunning));
+            }
+        };
+
+        History = new HistoryViewModel(
+            _auditLogService,
+            IsPackageAvailable,
+            RetryPackageByIdAsync,
+            msg => StatusMessage = msg);
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
 
-        FilteredHistoryView = CollectionViewSource.GetDefaultView(HistoryEntries);
-        FilteredHistoryView.Filter = FilterHistoryEntry;
-
+        var initial = _settingsStore.Current;
         _suppressReloadOnOptionChange = true;
         _suppressSettingsSave = true;
-        UseSilent = _settings.UseSilent;
-        AcceptPackageAgreements = _settings.AcceptPackageAgreements;
-        IncludeUnknown = _settings.IncludeUnknown;
-        ShowPinned = _settings.ShowPinned;
-        SortColumn = string.IsNullOrWhiteSpace(_settings.SortColumn) ? "Name" : _settings.SortColumn;
-        SortDescending = _settings.SortDescending;
+        UseSilent = initial.UseSilent;
+        AcceptPackageAgreements = initial.AcceptPackageAgreements;
+        IncludeUnknown = initial.IncludeUnknown;
+        ShowPinned = initial.ShowPinned;
+        SortColumn = string.IsNullOrWhiteSpace(initial.SortColumn) ? "Name" : initial.SortColumn;
+        SortDescending = initial.SortDescending;
         _suppressSettingsSave = false;
         _suppressReloadOnOptionChange = false;
 
         ApplySort();
+
+        Home = new HomeViewModel(this, Security, History, utcNowProvider: _utcNowProvider);
+        History.Refresh();
     }
 
-    public AppSettings CurrentSettings => _settings;
+    public event Action<AppPage>? NavigationRequested;
+
+    public AppSettings CurrentSettings => _settingsStore.Current;
+
+    public AppSettingsStore SettingsStore => _settingsStore;
+
+    public string AppVersionText { get; }
+
+    public HomeViewModel Home { get; }
 
     public SecurityViewModel Security { get; }
 
-    [ObservableProperty]
-    private bool _showSecurity;
+    public HistoryViewModel History { get; }
 
-    public string AppVersionText { get; } = ResolveAppVersion();
+    public SettingsViewModel Settings { get; }
 
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 
     public ICollectionView FilteredPackagesView { get; }
 
-    public ObservableCollection<AuditLogItemViewModel> HistoryEntries { get; } = [];
+    // Compatibility forwarding for History & Navigation state
+    public ObservableCollection<AuditLogItemViewModel> HistoryEntries => History.Entries;
 
-    public ICollectionView FilteredHistoryView { get; }
+    public ICollectionView FilteredHistoryView => History.FilteredView;
+
+    [ObservableProperty]
+    private bool _showSecurity;
 
     [ObservableProperty]
     private bool _showHistory;
 
     [ObservableProperty]
-    private string _historySearchText = string.Empty;
+    private bool _isOptionsPopupOpen;
 
     [ObservableProperty]
-    private string _historyStatusFilter = "all";
-
-    public int HistoryTotalCount => HistoryEntries.Count;
-
-    public bool IsHistoryEmpty => !FilteredHistoryView.Cast<object>().Any();
-
-    public string AuditLogFilePath => _auditLogService.ActiveLogFilePath;
+    private DateTimeOffset? _lastCheckedUtc;
 
     [ObservableProperty]
     private string _searchText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
     private bool _useSilent = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
     private bool _acceptPackageAgreements = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
     private bool _includeUnknown;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
     private bool _showPinned = true;
 
     [ObservableProperty]
@@ -126,6 +165,7 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowSummaryBanner))]
     [NotifyPropertyChangedFor(nameof(ShowPostUpgradeAuditOffer))]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(IsAnyWorkRunning))]
     private bool _isUpdating;
 
     [ObservableProperty]
@@ -162,8 +202,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string? _errorBannerMessage;
 
-    [ObservableProperty]
-    private bool _isDarkTheme;
+    public bool IsDarkTheme => Settings.IsDarkTheme;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NameSortIndicator))]
@@ -183,13 +222,79 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsBusy => IsLoading || IsUpdating;
 
+    public bool IsAnyWorkRunning => IsUpdating || Security.IsAuditRunning;
+
     public bool CanInteractWithList => !IsLoading && !IsUpdating;
 
     public int TotalCount => Packages.Count;
 
+    public bool HasUpdatesBadge => TotalCount > 0;
+
     public int SelectedCount => Packages.Count(p => p.IsSelected);
 
     public int PinnedCount => Packages.Count(p => p.IsPinned);
+
+    public bool? AllUnpinnedSelected
+    {
+        get
+        {
+            var unpinned = Packages.Where(p => !p.IsPinned).ToList();
+            if (unpinned.Count == 0)
+            {
+                return false;
+            }
+
+            int selected = unpinned.Count(p => p.IsSelected);
+            if (selected == 0)
+            {
+                return false;
+            }
+
+            return selected == unpinned.Count ? true : null;
+        }
+        set
+        {
+            if (value == true)
+            {
+                SelectAll();
+            }
+            else
+            {
+                DeselectAll();
+            }
+        }
+    }
+
+    public string SelectionSummaryText => $"Vybráno {SelectedCount} z {TotalCount}";
+
+    public string ActiveOptionsSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (UseSilent)
+            {
+                parts.Add("tichá instalace");
+            }
+
+            if (AcceptPackageAgreements)
+            {
+                parts.Add("licence přijaty");
+            }
+
+            if (IncludeUnknown)
+            {
+                parts.Add("neznámé verze");
+            }
+
+            if (!ShowPinned && PinnedCount > 0)
+            {
+                parts.Add("připnuté skryty");
+            }
+
+            return parts.Count > 0 ? "· " + string.Join(", ", parts) : string.Empty;
+        }
+    }
 
     public string ShowPinnedLabel => PinnedCount > 0
         ? $"Zobrazit připnuté ({PinnedCount})"
@@ -225,25 +330,56 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public void NavigateTo(AppPage page)
+    {
+        ShowSecurity = page == AppPage.Security;
+        ShowHistory = page == AppPage.History;
+        NavigationRequested?.Invoke(page);
+    }
+
+    public bool IsPackageAvailable(string packageId) =>
+        Packages.Any(p => string.Equals(p.Id, packageId, StringComparison.OrdinalIgnoreCase));
+
+    public async Task UpgradeAllFromHomeAsync()
+    {
+        NavigateTo(AppPage.Updates);
+        if (IsBusy)
+        {
+            return;
+        }
+
+        SelectAll();
+        if (CanStartUpgrade)
+        {
+            await UpgradeSelectedAsync();
+        }
+    }
+
+    public async Task RetryPackageByIdAsync(string packageId)
+    {
+        var target = Packages.FirstOrDefault(p =>
+            string.Equals(p.Id, packageId, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+        {
+            return;
+        }
+
+        NavigateTo(AppPage.Updates);
+        await UpgradeSingleAsync(target);
+    }
+
     partial void OnSearchTextChanged(string value)
     {
         FilteredPackagesView.Refresh();
     }
 
-    partial void OnUseSilentChanged(bool value)
-    {
-        PersistOptions();
-    }
+    partial void OnUseSilentChanged(bool value) => PersistOptions();
 
-    partial void OnAcceptPackageAgreementsChanged(bool value)
-    {
-        PersistOptions();
-    }
+    partial void OnAcceptPackageAgreementsChanged(bool value) => PersistOptions();
 
     partial void OnIncludeUnknownChanged(bool value)
     {
         PersistOptions();
-
         if (!_suppressReloadOnOptionChange && !IsBusy)
         {
             _ = RefreshAsync();
@@ -254,18 +390,6 @@ public sealed partial class MainViewModel : ObservableObject
     {
         PersistOptions();
         FilteredPackagesView.Refresh();
-    }
-
-    partial void OnHistorySearchTextChanged(string value)
-    {
-        FilteredHistoryView.Refresh();
-        OnPropertyChanged(nameof(IsHistoryEmpty));
-    }
-
-    partial void OnHistoryStatusFilterChanged(string value)
-    {
-        FilteredHistoryView.Refresh();
-        OnPropertyChanged(nameof(IsHistoryEmpty));
     }
 
     private string GetSortIndicator(string column)
@@ -301,7 +425,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        _settings = _settings with
+        _settingsStore.Update(s => s with
         {
             UseSilent = UseSilent,
             AcceptPackageAgreements = AcceptPackageAgreements,
@@ -309,9 +433,7 @@ public sealed partial class MainViewModel : ObservableObject
             ShowPinned = ShowPinned,
             SortColumn = SortColumn,
             SortDescending = SortDescending
-        };
-
-        _settingsService.Save(_settings);
+        });
     }
 
     private static string ResolveAppVersion()
@@ -355,34 +477,6 @@ public sealed partial class MainViewModel : ObservableObject
             || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool FilterHistoryEntry(object obj)
-    {
-        if (obj is not AuditLogItemViewModel item)
-        {
-            return false;
-        }
-
-        if (!string.Equals(HistoryStatusFilter, "all", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(item.Status, HistoryStatusFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(HistorySearchText))
-        {
-            return true;
-        }
-
-        string query = HistorySearchText.Trim();
-        return item.PackageName.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.PackageId.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.Variant.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.Action.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.ActionText.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (item.ErrorMessage?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
-    }
-
     private void RecordAudit(
         PackageItemViewModel item,
         string action,
@@ -393,7 +487,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _auditLogService.Append(new AuditLogEntry
         {
-            Timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            Timestamp = _utcNowProvider().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
             Variant = "wpf",
             Action = action,
             PackageId = item.Id,
@@ -406,13 +500,19 @@ public sealed partial class MainViewModel : ObservableObject
             DurationMs = durationMs,
             ErrorMessage = string.IsNullOrWhiteSpace(errorMessage) ? null : errorMessage
         });
+
+        History.Refresh();
     }
 
     private void NotifySelectionProperties()
     {
         OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(HasUpdatesBadge));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(AllUnpinnedSelected));
+        OnPropertyChanged(nameof(SelectionSummaryText));
+        OnPropertyChanged(nameof(ActiveOptionsSummary));
         OnPropertyChanged(nameof(ShowPinnedLabel));
         OnPropertyChanged(nameof(CanStartUpgrade));
         OnPropertyChanged(nameof(UpgradeButtonText));
@@ -476,6 +576,9 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             FilteredPackagesView.Refresh();
+            LastCheckedUtc = _utcNowProvider();
+            History.RefreshRetryAvailability();
+
             StatusMessage = list.Count switch
             {
                 0 => "Všechny sledované aplikace jsou aktuální.",
@@ -560,7 +663,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsLoading = true;
         ErrorBannerMessage = null;
         bool willPin = !item.IsPinned;
-        string action = willPin ? "pin" : "unpin";
+        string actionName = willPin ? "pin" : "unpin";
         ProgressLabel = willPin
             ? $"Připínám {item.Name} přes winget pin…"
             : $"Odepínám {item.Name} přes winget pin…";
@@ -572,6 +675,7 @@ public sealed partial class MainViewModel : ObservableObject
             var result = willPin
                 ? await _wingetService.PinPackageAsync(item.CurrentPackage, onLog: AppendLog)
                 : await _wingetService.UnpinPackageAsync(item.CurrentPackage, onLog: AppendLog);
+
             stopwatch.Stop();
 
             if (result.Success)
@@ -583,14 +687,14 @@ public sealed partial class MainViewModel : ObservableObject
                     ? $"{item.Name} bylo připnuto (vynecháno z hromadných aktualizací)."
                     : $"Připnutí u {item.Name} bylo odebráno.";
                 FilteredPackagesView.Refresh();
-                RecordAudit(item, action, "succeeded", result.ExitCode, stopwatch.ElapsedMilliseconds);
+                RecordAudit(item, actionName, "succeeded", result.ExitCode, stopwatch.ElapsedMilliseconds);
             }
             else
             {
-                string errorMsg = result.ErrorMessage ?? $"Operace winget pin selhala (kód {result.ExitCode}).";
-                ErrorBannerMessage = errorMsg;
+                string err = result.ErrorMessage ?? $"Operace winget pin selhala (kód {result.ExitCode}).";
+                ErrorBannerMessage = err;
                 StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
-                RecordAudit(item, action, "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, errorMsg);
+                RecordAudit(item, actionName, "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, err);
             }
         }
         catch (Exception ex)
@@ -599,7 +703,7 @@ public sealed partial class MainViewModel : ObservableObject
             ErrorBannerMessage = ex.Message;
             StatusMessage = $"Chyba při změně připnutí u {item.Name}.";
             AppendLog($"CHYBA pin: {ex.Message}");
-            RecordAudit(item, action, "failed", -1, stopwatch.ElapsedMilliseconds, ex.Message);
+            RecordAudit(item, actionName, "failed", -1, stopwatch.ElapsedMilliseconds, ex.Message);
         }
         finally
         {
@@ -725,6 +829,7 @@ public sealed partial class MainViewModel : ObservableObject
                         options,
                         onLog: AppendLog,
                         cancellationToken: ct);
+
                     stopwatch.Stop();
 
                     if (result.Success)
@@ -736,11 +841,11 @@ public sealed partial class MainViewModel : ObservableObject
                     }
                     else
                     {
-                        string errorMsg = result.ErrorMessage ?? $"Chybový kód {result.ExitCode}";
+                        string detail = result.ErrorMessage ?? $"Chybový kód {result.ExitCode}";
                         item.Status = PackageUpgradeStatus.Failed;
-                        item.StatusDetail = errorMsg;
+                        item.StatusDetail = detail;
                         FailedCount++;
-                        RecordAudit(item, "upgrade", "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, errorMsg);
+                        RecordAudit(item, "upgrade", "failed", result.ExitCode, stopwatch.ElapsedMilliseconds, detail);
                     }
                 }
                 catch (OperationCanceledException)
@@ -768,7 +873,6 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            // Mark any remaining queued items as cancelled if aborted early.
             foreach (var item in targets.Where(t => t.Status == PackageUpgradeStatus.Queued))
             {
                 item.Status = PackageUpgradeStatus.Cancelled;
@@ -799,6 +903,12 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ToggleLogExpanded()
+    {
+        IsLogExpanded = !IsLogExpanded;
+    }
+
+    [RelayCommand]
     private void ClearLog()
     {
         _logBuffer.Clear();
@@ -816,36 +926,9 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenHistory()
+    private void ToggleOptionsPopup()
     {
-        ShowSecurity = false;
-        RefreshHistory();
-        ShowHistory = true;
-    }
-
-    [RelayCommand]
-    private void CloseHistory()
-    {
-        ShowHistory = false;
-    }
-
-    [RelayCommand]
-    private async Task OpenSecurityAsync()
-    {
-        if (!Security.IsConfigured)
-        {
-            return;
-        }
-
-        ShowHistory = false;
-        ShowSecurity = true;
-        await Security.RefreshAsync();
-    }
-
-    [RelayCommand]
-    private void CloseSecurity()
-    {
-        ShowSecurity = false;
+        IsOptionsPopupOpen = !IsOptionsPopupOpen;
     }
 
     [RelayCommand]
@@ -856,8 +939,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        ShowHistory = false;
-        ShowSecurity = true;
+        NavigateTo(AppPage.Security);
         await Security.RefreshAsync();
         if (Security.CanRunAudit)
         {
@@ -865,97 +947,26 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void OnSecurityConfigPathChanged(string? path)
-    {
-        _settings = _settings with { SecurityAgentConfig = path };
-        _settingsService.Save(_settings);
-        if (!Security.IsConfigured)
-        {
-            ShowSecurity = false;
-        }
-
-        OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
-    }
-
     [RelayCommand]
-    private void RefreshHistory()
-    {
-        var entries = _auditLogService.ReadEntries();
-        HistoryEntries.Clear();
-        foreach (var entry in entries)
-        {
-            HistoryEntries.Add(new AuditLogItemViewModel(entry));
-        }
+    private void ToggleTheme() => Settings.ToggleTheme();
 
-        FilteredHistoryView.Refresh();
-        OnPropertyChanged(nameof(HistoryTotalCount));
-        OnPropertyChanged(nameof(IsHistoryEmpty));
-        OnPropertyChanged(nameof(AuditLogFilePath));
-    }
-
-    [RelayCommand]
-    private void OpenAuditLogFile()
-    {
-        try
-        {
-            _auditLogService.OpenLogFile();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Nepodařilo se otevřít soubor logu: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleTheme()
-    {
-        IsDarkTheme = !IsDarkTheme;
-        ApplicationThemeManager.Apply(
-            IsDarkTheme ? ApplicationTheme.Dark : ApplicationTheme.Light,
-            WindowBackdropType.Mica,
-            updateAccent: true);
-
-        _settings = _settings with
-        {
-            ThemePreference = IsDarkTheme ? "Dark" : "Light"
-        };
-        _settingsService.Save(_settings);
-    }
-
-    public void InitializeThemeState()
-    {
-        _suppressReloadOnOptionChange = true;
-        _suppressSettingsSave = true;
-
-        if (string.Equals(_settings.ThemePreference, "Dark", StringComparison.OrdinalIgnoreCase))
-        {
-            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, updateAccent: true);
-            IsDarkTheme = true;
-        }
-        else if (string.Equals(_settings.ThemePreference, "Light", StringComparison.OrdinalIgnoreCase))
-        {
-            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, updateAccent: true);
-            IsDarkTheme = false;
-        }
-        else
-        {
-            IsDarkTheme = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
-        }
-
-        _suppressSettingsSave = false;
-        _suppressReloadOnOptionChange = false;
-    }
+    public void InitializeThemeState() => Settings.InitializeThemeAndAccent();
 
     public void SaveWindowPlacement(double width, double height, double left, double top, bool isMaximized)
     {
-        _settings = _settings with
+        _settingsStore.Update(s => s with
         {
             WindowWidth = width,
             WindowHeight = height,
             WindowLeft = left,
             WindowTop = top,
             IsWindowMaximized = isMaximized
-        };
-        _settingsService.Save(_settings);
+        });
+    }
+
+    private void OnSecurityConfigPathChanged(string? path)
+    {
+        _settingsStore.Update(s => s with { SecurityAgentConfig = path });
+        OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
     }
 }

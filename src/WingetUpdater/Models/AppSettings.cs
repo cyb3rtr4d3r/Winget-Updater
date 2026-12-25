@@ -15,4 +15,12 @@ public sealed record AppSettings
     public string SortColumn { get; init; } = "Name";
     public bool SortDescending { get; init; }
     public string? SecurityAgentConfig { get; init; }
+    public string AccentSource { get; init; } = "app";
+
+    public static string NormalizeAccentSource(string? value)
+    {
+        return string.Equals(value?.Trim(), "windows", StringComparison.OrdinalIgnoreCase)
+            ? "windows"
+            : "app";
+    }
 }

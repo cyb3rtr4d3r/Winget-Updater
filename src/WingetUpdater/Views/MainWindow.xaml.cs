@@ -1,11 +1,10 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
-using Microsoft.Win32;
 using WingetUpdater.Models;
 using WingetUpdater.Services;
 using WingetUpdater.ViewModels;
+using WingetUpdater.Views.Pages;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -13,61 +12,124 @@ namespace WingetUpdater.Views;
 
 public partial class MainWindow : FluentWindow
 {
+    private const double CompactPaneWidthThreshold = 1000.0;
+
     private readonly MainViewModel _viewModel;
+    private readonly AppPageProvider _pageProvider;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        SystemThemeWatcher.Watch(this);
+        SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, updateAccents: false);
 
-        _viewModel = new MainViewModel(new WingetService(), new SettingsService(), auditLogService: new AuditLogService());
+        _viewModel = new MainViewModel(
+            new WingetService(),
+            new SettingsService(),
+            auditLogService: new AuditLogService(),
+            securityStatusService: new SecurityStatusService());
+
         DataContext = _viewModel;
+
+        _pageProvider = new AppPageProvider(
+        [
+            new HomePage(_viewModel.Home),
+            new UpdatesPage(_viewModel),
+            new SecurityPage(_viewModel.Security),
+            new HistoryPage(_viewModel.History),
+            new SettingsPage(_viewModel)
+        ]);
+
+        RootNavigation.SetPageProviderService(_pageProvider);
+        _viewModel.NavigationRequested += OnNavigationRequested;
 
         RestoreWindowPlacement(_viewModel.CurrentSettings);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        SizeChanged += MainWindow_SizeChanged;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    public MainViewModel ViewModel => _viewModel;
+
+    public void NavigateToPage(AppPage page)
+    {
+        Type targetType = page switch
+        {
+            AppPage.Home => typeof(HomePage),
+            AppPage.Updates => typeof(UpdatesPage),
+            AppPage.Security => typeof(SecurityPage),
+            AppPage.History => typeof(HistoryPage),
+            AppPage.Settings => typeof(SettingsPage),
+            _ => typeof(HomePage)
+        };
+
+        RootNavigation.Navigate(targetType);
+    }
+
+    private void OnNavigationRequested(AppPage page)
+    {
+        NavigateToPage(page);
+    }
+
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdatePaneResponsiveness(ActualWidth);
+    }
+
+    private void UpdatePaneResponsiveness(double width)
+    {
+        RootNavigation.IsPaneOpen = width >= CompactPaneWidthThreshold;
     }
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _viewModel.ShowSecurity)
+        if (e.Key == Key.Escape)
         {
-            _viewModel.CloseSecurityCommand.Execute(null);
-            e.Handled = true;
+            if (_viewModel.IsOptionsPopupOpen)
+            {
+                _viewModel.IsOptionsPopupOpen = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (_viewModel.IsLogExpanded)
+            {
+                _viewModel.IsLogExpanded = false;
+                e.Handled = true;
+            }
+
             return;
         }
 
-        if (e.Key == Key.Escape && _viewModel.ShowHistory)
+        if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
         {
-            _viewModel.CloseHistoryCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    private void SecurityPanel_CloseRequested(object? sender, EventArgs e)
-    {
-        _viewModel.CloseSecurityCommand.Execute(null);
-    }
-
-    private async void ConfigureSecurityButton_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Vyberte konfigurační soubor gui.json",
-            Filter = "JSON soubory (*.json)|*.json|Všechny soubory (*.*)|*.*",
-            CheckFileExists = true
-        };
-
-        if (dialog.ShowDialog(this) == true)
-        {
-            await _viewModel.Security.SetConfigPathAsync(dialog.FileName);
-            if (_viewModel.Security.IsConfigured)
+            if (!_viewModel.IsBusy)
             {
-                _viewModel.ShowHistory = false;
-                _viewModel.ShowSecurity = true;
+                _ = _viewModel.RefreshAsync();
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            AppPage? target = e.Key switch
+            {
+                Key.D1 or Key.NumPad1 => AppPage.Home,
+                Key.D2 or Key.NumPad2 => AppPage.Updates,
+                Key.D3 or Key.NumPad3 => AppPage.Security,
+                Key.D4 or Key.NumPad4 => AppPage.History,
+                Key.OemComma => AppPage.Settings,
+                _ => null
+            };
+
+            if (target.HasValue)
+            {
+                NavigateToPage(target.Value);
+                e.Handled = true;
             }
         }
     }
@@ -75,7 +137,39 @@ public partial class MainWindow : FluentWindow
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         _viewModel.InitializeThemeState();
+        UpdatePaneResponsiveness(ActualWidth);
+        RootNavigation.Navigate(typeof(HomePage));
+
+        // Load Security concurrently without ever delaying the Updates refresh.
+        _ = LoadSecuritySafelyAsync();
         await _viewModel.RefreshAsync();
+    }
+
+    private async Task LoadSecuritySafelyAsync()
+    {
+        try
+        {
+            if (_viewModel.Security.IsConfigured && !_viewModel.Security.IsLoading && !_viewModel.Security.IsAuditRunning)
+            {
+                await _viewModel.Security.RefreshAsync();
+            }
+        }
+        catch
+        {
+            // Security refresh failure must never block or crash startup.
+        }
+    }
+
+    private void RootNavigation_Navigated(NavigationView sender, NavigatedEventArgs args)
+    {
+        if (args.Page is SecurityPage)
+        {
+            _ = LoadSecuritySafelyAsync();
+        }
+        else if (args.Page is HistoryPage)
+        {
+            _viewModel.History.Refresh();
+        }
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
@@ -125,10 +219,5 @@ public partial class MainWindow : FluentWindow
         {
             WindowState = WindowState.Maximized;
         }
-    }
-
-    private void LogTextBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        LogTextBox.ScrollToEnd();
     }
 }

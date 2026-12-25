@@ -1,0 +1,634 @@
+<Page x:Class="WingetUpdater.Views.Pages.UpdatesPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
+      mc:Ignorable="d"
+      Title="Aktualizace"
+      d:DataContext="{d:DesignInstance Type=vm:MainViewModel}">
+    <Grid Margin="24,18,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Header, Search, Options Popup, Refresh -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="0"
+                       Text="Aktualizace"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       VerticalAlignment="Center" />
+
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:TextBox Width="220"
+                            PlaceholderText="Hledat název nebo ID…"
+                            AutomationProperties.Name="Hledat balíček"
+                            Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                            IsEnabled="{Binding CanInteractWithList}"
+                            ClearButtonEnabled="True"
+                            Margin="0,0,8,0">
+                    <ui:TextBox.Icon>
+                        <ui:SymbolIcon Symbol="Search24" />
+                    </ui:TextBox.Icon>
+                </ui:TextBox>
+
+                <Grid Margin="0,0,8,0">
+                    <ui:Button x:Name="OptionsButton"
+                               Command="{Binding ToggleOptionsPopupCommand}"
+                               IsEnabled="{Binding CanInteractWithList}"
+                               ToolTip="Možnosti winget a výběr balíčků"
+                               Padding="12,8">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Options24" FontSize="15" Margin="0,0,6,0" />
+                            <TextBlock Text="Možnosti" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
+
+                    <Popup PlacementTarget="{Binding ElementName=OptionsButton}"
+                           Placement="Bottom"
+                           IsOpen="{Binding IsOptionsPopupOpen, Mode=TwoWay}"
+                           StaysOpen="False"
+                           AllowsTransparency="True">
+                        <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,12"
+                                Margin="0,4,0,0"
+                                MinWidth="290">
+                            <StackPanel>
+                                <CheckBox Content="Tichá instalace (--silent)"
+                                          IsChecked="{Binding UseSilent}"
+                                          IsEnabled="{Binding CanInteractWithList}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Content="Přijmout licence (--accept-package-agreements)"
+                                          IsChecked="{Binding AcceptPackageAgreements}"
+                                          IsEnabled="{Binding CanInteractWithList}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Content="Zahrnout neznámé verze (--include-unknown)"
+                                          IsChecked="{Binding IncludeUnknown}"
+                                          IsEnabled="{Binding CanInteractWithList}"
+                                          Margin="0,0,0,8" />
+                                <CheckBox Content="{Binding ShowPinnedLabel}"
+                                          IsChecked="{Binding ShowPinned}"
+                                          IsEnabled="{Binding CanInteractWithList}"
+                                          Margin="0,0,0,10" />
+                                <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,0,0,8" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <ui:Button Content="Vybrat vše"
+                                               Command="{Binding SelectAllCommand}"
+                                               IsEnabled="{Binding CanInteractWithList}"
+                                               Appearance="Transparent"
+                                               FontSize="12"
+                                               Padding="8,4"
+                                               Margin="0,0,4,0" />
+                                    <ui:Button Content="Zrušit výběr"
+                                               Command="{Binding DeselectAllCommand}"
+                                               IsEnabled="{Binding CanInteractWithList}"
+                                               Appearance="Transparent"
+                                               FontSize="12"
+                                               Padding="8,4" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
+
+                <ui:Button Command="{Binding RefreshCommand}"
+                           IsEnabled="{Binding CanInteractWithList}"
+                           ToolTip="Zkontrolovat dostupné aktualizace (F5)"
+                           Padding="12,8">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="Zkontrolovat" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
+            </WrapPanel>
+        </Grid>
+
+        <!-- Row 1: Loading / Error Banners -->
+        <StackPanel Grid.Row="1">
+            <Border Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,10"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="{Binding ProgressLabel}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,6" />
+                    <ProgressBar IsIndeterminate="True" Height="5" />
+                </StackPanel>
+            </Border>
+
+            <ui:InfoBar Title="Chyba při komunikaci s winget"
+                        Message="{Binding ErrorBannerMessage}"
+                        Severity="Error"
+                        IsClosable="True"
+                        Margin="0,0,0,12">
+                <ui:InfoBar.Style>
+                    <Style TargetType="ui:InfoBar">
+                        <Setter Property="IsOpen" Value="True" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ErrorBannerMessage}" Value="{x:Null}">
+                                <Setter Property="IsOpen" Value="False" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ErrorBannerMessage}" Value="">
+                                <Setter Property="IsOpen" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ui:InfoBar.Style>
+            </ui:InfoBar>
+        </StackPanel>
+
+        <!-- Row 2: Package List -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Column Header Bar -->
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="14,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="36" />
+                            <ColumnDefinition Width="2.1*" />
+                            <ColumnDefinition Width="1.8*" />
+                            <ColumnDefinition Width="76" />
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="76" />
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox Grid.Column="0"
+                                  IsChecked="{Binding AllUnpinnedSelected, Mode=TwoWay}"
+                                  IsThreeState="True"
+                                  IsEnabled="{Binding CanInteractWithList}"
+                                  AutomationProperties.Name="Vybrat vše"
+                                  ToolTip="Vybrat vše / zrušit výběr"
+                                  MinWidth="0"
+                                  Padding="0"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center" />
+
+                        <ui:Button Grid.Column="1"
+                                   Command="{Binding SortByCommand}"
+                                   CommandParameter="Name"
+                                   Appearance="Transparent"
+                                   HorizontalAlignment="Left"
+                                   Padding="0,4,8,4"
+                                   ToolTip="Seřadit podle názvu balíčku">
+                            <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                <Run Text="Balíček" /><Run Text="{Binding NameSortIndicator, Mode=OneWay}" />
+                            </TextBlock>
+                        </ui:Button>
+
+                        <TextBlock Grid.Column="2"
+                                   Text="Verze (aktuální → nová)"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                        <ui:Button Grid.Column="3"
+                                   Command="{Binding SortByCommand}"
+                                   CommandParameter="Source"
+                                   Appearance="Transparent"
+                                   HorizontalAlignment="Left"
+                                   Padding="0,4,8,4"
+                                   ToolTip="Seřadit podle zdroje">
+                            <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                <Run Text="Zdroj" /><Run Text="{Binding SourceSortIndicator, Mode=OneWay}" />
+                            </TextBlock>
+                        </ui:Button>
+
+                        <ui:Button Grid.Column="4"
+                                   Command="{Binding SortByCommand}"
+                                   CommandParameter="Status"
+                                   Appearance="Transparent"
+                                   HorizontalAlignment="Right"
+                                   Padding="8,4,0,4"
+                                   ToolTip="Seřadit podle stavu">
+                            <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                <Run Text="Stav" /><Run Text="{Binding StatusSortIndicator, Mode=OneWay}" />
+                            </TextBlock>
+                        </ui:Button>
+                    </Grid>
+                </Border>
+
+                <!-- Scrollable Packages List -->
+                <ListView Grid.Row="1"
+                          ItemsSource="{Binding FilteredPackagesView}"
+                          BorderThickness="0"
+                          Background="Transparent"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.ScrollUnit="Pixel">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Padding" Value="14,8" />
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="BorderThickness" Value="0,0,0,1" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:PackageItemViewModel}">
+                            <Grid Background="Transparent"
+                                  Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListView}}">
+                                <Grid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Aktualizovat tento balíček"
+                                                  Command="{Binding PlacementTarget.Tag.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}"
+                                                  IsEnabled="{Binding PlacementTarget.Tag.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                            <MenuItem.Icon>
+                                                <ui:SymbolIcon Symbol="ArrowDownload20" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="{Binding PinActionText}"
+                                                  Command="{Binding PlacementTarget.Tag.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}"
+                                                  IsEnabled="{Binding PlacementTarget.Tag.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                            <MenuItem.Icon>
+                                                <ui:SymbolIcon Symbol="Pin20" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <Separator />
+                                        <MenuItem Header="Kopírovat ID balíčku"
+                                                  Command="{Binding PlacementTarget.Tag.CopyPackageIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}">
+                                            <MenuItem.Icon>
+                                                <ui:SymbolIcon Symbol="Copy20" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Kopírovat název balíčku"
+                                                  Command="{Binding PlacementTarget.Tag.CopyPackageNameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}">
+                                            <MenuItem.Icon>
+                                                <ui:SymbolIcon Symbol="ClipboardTextLtr20" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </Grid.ContextMenu>
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="2.1*" />
+                                    <ColumnDefinition Width="1.8*" />
+                                    <ColumnDefinition Width="76" />
+                                    <ColumnDefinition Width="112" />
+                                    <ColumnDefinition Width="76" />
+                                </Grid.ColumnDefinitions>
+
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsSelected}"
+                                          IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                          AutomationProperties.Name="{Binding Name}"
+                                          MinWidth="0"
+                                          Padding="0"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Center" />
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0" Opacity="{Binding RowOpacity}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="13.5"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Name}" />
+                                        <Border Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
+                                                Background="#33D97706"
+                                                BorderBrush="#99D97706"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="6,1"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center"
+                                                ToolTip="Balíček je připnut přes winget pin a je vynechán z hromadných aktualizací.">
+                                            <TextBlock Text="Připnuto"
+                                                       Foreground="#F59E0B"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Id}"
+                                               FontSize="11.5"
+                                               FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Id}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding CurrentVersion}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               FontSize="12"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text=" → "
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding AvailableVersion}"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </StackPanel>
+
+                                <Border Grid.Column="3"
+                                        Background="{DynamicResource ControlFillColorTertiaryBrush}"
+                                        CornerRadius="4"
+                                        Padding="8,2"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Source}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </Border>
+
+                                <StackPanel Grid.Column="4"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            ToolTip="{Binding StatusDetail}">
+                                    <ui:ProgressRing Width="16"
+                                                     Height="16"
+                                                     IsIndeterminate="True"
+                                                     Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
+                                                     Margin="0,0,8,0" />
+                                    <Border Background="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                            CornerRadius="10"
+                                            Padding="9,3">
+                                        <TextBlock Text="{Binding StatusText}"
+                                                   Foreground="White"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="5"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center">
+                                    <ui:Button Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               CommandParameter="{Binding}"
+                                               IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               Appearance="Transparent"
+                                               AutomationProperties.Name="{Binding PinActionText}"
+                                               ToolTip="{Binding PinToolTip}"
+                                               Padding="6,5"
+                                               Margin="0,0,2,0">
+                                        <ui:SymbolIcon FontSize="14">
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Symbol" Value="Pin20" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                            <Setter Property="Symbol" Value="PinOff20" />
+                                                            <Setter Property="Foreground" Value="#F59E0B" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
+                                    </ui:Button>
+
+                                    <ui:Button Command="{Binding DataContext.UpgradeSingleCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               CommandParameter="{Binding}"
+                                               IsEnabled="{Binding DataContext.CanInteractWithList, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                               Appearance="Transparent"
+                                               AutomationProperties.Name="Aktualizovat pouze tento balíček"
+                                               ToolTip="Aktualizovat pouze tento balíček"
+                                               Padding="6,5">
+                                        <ui:SymbolIcon Symbol="ArrowDownload20" FontSize="14" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- Empty State Overlay -->
+                <StackPanel Grid.Row="1"
+                            Visibility="{Binding IsEmptyState, Converter={StaticResource BoolToVis}}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Margin="24">
+                    <ui:SymbolIcon Symbol="CheckmarkCircle48" FontSize="48" Foreground="#107C10" Margin="0,0,0,12" />
+                    <TextBlock Text="Všechny aplikace jsou aktuální"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Nebyla nalezena žádná dostupná aktualizace přes winget."
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: Expandable Winget Output Drawer -->
+        <Border Grid.Row="3"
+                Visibility="{Binding IsLogExpanded, Converter={StaticResource BoolToVis}}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,10"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="WindowConsole20" FontSize="15" Margin="0,0,8,0" />
+                        <TextBlock Text="Výstup winget" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <ui:Button Content="Kopírovat"
+                                   Command="{Binding CopyLogCommand}"
+                                   Appearance="Transparent"
+                                   FontSize="12"
+                                   Padding="8,3"
+                                   Margin="0,0,4,0" />
+                        <ui:Button Content="Vymazat"
+                                   Command="{Binding ClearLogCommand}"
+                                   Appearance="Transparent"
+                                   FontSize="12"
+                                   Padding="8,3"
+                                   Margin="0,0,4,0" />
+                        <ui:Button Content="Zavřít"
+                                   Command="{Binding ToggleLogExpandedCommand}"
+                                   Appearance="Transparent"
+                                   ToolTip="Zavřít výstup winget (Esc)"
+                                   FontSize="12"
+                                   Padding="8,3" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBox x:Name="LogTextBox"
+                         Text="{Binding LogText, Mode=OneWay}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="Cascadia Mono, Consolas, Courier New"
+                         FontSize="12"
+                         Height="160"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Disabled"
+                         TextChanged="LogTextBox_TextChanged" />
+            </StackPanel>
+        </Border>
+
+        <!-- Row 4: Bottom Action / Progress / Summary Footer Bar -->
+        <Border Grid.Row="4"
+                Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="15,11">
+            <Grid>
+                <!-- Normal Idle Footer -->
+                <Grid Visibility="{Binding IsUpdating, Converter={StaticResource InverseBoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Either Summary or Selection + Active Options -->
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Visibility="{Binding ShowSummaryBanner, Converter={StaticResource InverseBoolToVis}}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding SelectionSummaryText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Run Text=" " />
+                            <Run Text="{Binding ActiveOptionsSummary, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </TextBlock>
+
+                        <TextBlock Visibility="{Binding ShowSummaryBanner, Converter={StaticResource BoolToVis}}"
+                                   VerticalAlignment="Center"
+                                   FontSize="13"
+                                   TextTrimming="CharacterEllipsis">
+                            <Run Text="Dokončeno: " FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Run Text="{Binding SucceededCount, Mode=OneWay}" FontWeight="Bold" Foreground="#107C10" />
+                            <Run Text=" úspěšných" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Run Text=" • " Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <Run Text="{Binding FailedCount, Mode=OneWay}" FontWeight="Bold" Foreground="#D13438" />
+                            <Run Text=" neúspěšných" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Run Text=" • " Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <Run Text="{Binding CancelledCount, Mode=OneWay}" FontWeight="Bold" Foreground="#C19C00" />
+                            <Run Text=" zrušených" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button Content="Výstup winget"
+                                   Command="{Binding ToggleLogExpandedCommand}"
+                                   Margin="0,0,8,0"
+                                   Padding="12,7" />
+
+                        <ui:Button Content="Spustit audit"
+                                   Command="{Binding RunPostUpgradeAuditCommand}"
+                                   Visibility="{Binding ShowPostUpgradeAuditOffer, Converter={StaticResource BoolToVis}}"
+                                   Margin="0,0,8,0"
+                                   Padding="12,7" />
+
+                        <ui:Button Content="Zopakovat neúspěšné"
+                                   Command="{Binding RetryFailedCommand}"
+                                   Visibility="{Binding HasFailedPackages, Converter={StaticResource BoolToVis}}"
+                                   Margin="0,0,8,0"
+                                   Padding="12,7" />
+
+                        <ui:Button Command="{Binding UpgradeSelectedCommand}"
+                                   Appearance="Primary"
+                                   Padding="14,7">
+                            <TextBlock Text="{Binding UpgradeButtonText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </ui:Button>
+                    </WrapPanel>
+                </Grid>
+
+                <!-- Running Upgrade Footer -->
+                <Grid Visibility="{Binding IsUpdating, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding ProgressLabel}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding ProgressValue, StringFormat={}{0:F0} %}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       Margin="10,0,0,0" />
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Height="6" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button Content="Výstup winget"
+                                   Command="{Binding ToggleLogExpandedCommand}"
+                                   Margin="0,0,8,0"
+                                   Padding="12,7" />
+                        <ui:Button Command="{Binding CancelOperationCommand}"
+                                   Appearance="Danger"
+                                   Padding="14,7">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Stop24" FontSize="15" Margin="0,0,6,0" />
+                                <TextBlock Text="Zastavit" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

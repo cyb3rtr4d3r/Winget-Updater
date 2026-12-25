@@ -1,0 +1,278 @@
+<Page x:Class="WingetUpdater.Views.Pages.HomePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
+      mc:Ignorable="d"
+      Title="Přehled"
+      d:DataContext="{d:DesignInstance Type=vm:HomeViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,18,24,20">
+        <StackPanel>
+            <!-- Device Header -->
+            <StackPanel Margin="0,0,0,16">
+                <TextBlock Text="{Binding ComputerName}"
+                           FontSize="24"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="{Binding SystemSummary}"
+                           FontSize="13"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Margin="0,3,0,0" />
+            </StackPanel>
+
+            <!-- Hero Row: Updates + Optional Audit Card -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Margin="0,0,0,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition>
+                            <ColumnDefinition.Style>
+                                <Style TargetType="ColumnDefinition">
+                                    <Setter Property="Width" Value="0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowSecurityCards}" Value="True">
+                                            <Setter Property="Width" Value="*" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ColumnDefinition.Style>
+                        </ColumnDefinition>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Updates Card -->
+                    <StackPanel Grid.Column="0" Margin="20,18">
+                        <TextBlock Text="{Binding UpdatesHeadline}"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding UpdatesSubtext}"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <WrapPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <ui:Button Content="Aktualizovat vše"
+                                       Command="{Binding UpgradeAllFromHomeCommand}"
+                                       Appearance="Primary"
+                                       Padding="14,7"
+                                       Margin="0,0,8,0" />
+                            <ui:Button Content="Vybrat"
+                                       Command="{Binding GoToUpdatesCommand}"
+                                       Padding="14,7" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Divider -->
+                    <Border Grid.Column="1"
+                            Width="1"
+                            Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            Visibility="{Binding ShowSecurityCards, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- Audit Card (only when gui.json is configured) -->
+                    <StackPanel Grid.Column="2"
+                                Margin="20,18"
+                                Visibility="{Binding ShowSecurityCards, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding AuditHeadline}"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AuditSubtext}"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <WrapPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <ui:Button Content="Audit nyní"
+                                       Command="{Binding RunAuditFromHomeCommand}"
+                                       Padding="14,7"
+                                       Margin="0,0,8,0" />
+                            <ui:Button Content="Podrobnosti"
+                                       Command="{Binding GoToSecurityCommand}"
+                                       Padding="14,7" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Bottom Row: Compact Security (optional) + Recent Activity -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition>
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="Width" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowSecurityCards}" Value="True">
+                                        <Setter Property="Width" Value="*" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
+                    <ColumnDefinition>
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="Width" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowSecurityCards}" Value="True">
+                                        <Setter Property="Width" Value="16" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Compact Security Card -->
+                <Border Grid.Column="0"
+                        Visibility="{Binding ShowSecurityCards, Converter={StaticResource BoolToVis}}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="18,15">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Zabezpečení"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <ui:Button Grid.Column="1"
+                                       Content="Otevřít"
+                                       Command="{Binding GoToSecurityCommand}"
+                                       Appearance="Transparent"
+                                       FontSize="12.5"
+                                       Padding="6,2" />
+                        </Grid>
+
+                        <Grid Margin="0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Antivir" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding CompactAntivirusState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Margin="0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Firewall" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding CompactFirewallState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Margin="0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding CompactBitLockerLabel}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding CompactBitLockerState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Margin="0,5,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Vzdálená plocha" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding CompactRdpState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Recent Activity Card (last 4 history items) -->
+                <Border Grid.Column="2"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="18,15">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Poslední aktivita"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <ui:Button Grid.Column="1"
+                                       Content="Otevřít"
+                                       Command="{Binding GoToHistoryCommand}"
+                                       Appearance="Transparent"
+                                       FontSize="12.5"
+                                       Padding="6,2" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding RecentHistory}"
+                                      Visibility="{Binding HasRecentHistory, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:AuditLogItemViewModel}">
+                                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="0,6">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding PackageName}"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text=" · "
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                           Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="selhalo"
+                                                           Foreground="#D13438"
+                                                           FontWeight="SemiBold"
+                                                           Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding LocalTimestampText}"
+                                                       FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Zatím nebyla provedena žádná aktualizace."
+                                   Visibility="{Binding HasRecentHistory, Converter={StaticResource InverseBoolToVis}}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   FontSize="12.5"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

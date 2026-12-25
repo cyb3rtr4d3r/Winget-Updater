@@ -45,10 +45,13 @@ public sealed partial class SecurityViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConfigured))]
+    [NotifyPropertyChangedFor(nameof(ShowUnconfiguredState))]
     [NotifyPropertyChangedFor(nameof(ConfigFileDisplay))]
     private string? _configFilePath;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ConfigFilePath);
+
+    public bool ShowUnconfiguredState => !IsConfigured;
 
     public string ConfigFileDisplay => SecurityStatusService.TruncateText(ConfigFilePath) ?? "Nenastaveno";
 
@@ -117,6 +120,30 @@ public sealed partial class SecurityViewModel : ObservableObject
     private string _osSummaryText = "nezjištěno";
 
     [ObservableProperty]
+    private string _collectionHeaderSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _auditHeadlineText = "Čeká na první audit";
+
+    [ObservableProperty]
+    private string _auditSubtext = string.Empty;
+
+    [ObservableProperty]
+    private string _compactAntivirusState = "nezjištěno";
+
+    [ObservableProperty]
+    private string _compactFirewallState = "nezjištěno";
+
+    [ObservableProperty]
+    private string _compactBitLockerLabel = "Šifrování disku";
+
+    [ObservableProperty]
+    private string _compactBitLockerState = "nezjištěno";
+
+    [ObservableProperty]
+    private string _compactRdpState = "nezjištěno";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPortalUrl))]
     [NotifyPropertyChangedFor(nameof(PortalButtonText))]
     private string? _portalUrl;
@@ -138,6 +165,30 @@ public sealed partial class SecurityViewModel : ObservableObject
         && !IsLoading
         && _loadedConfig is not null
         && SecurityStatusService.IsValidTaskName(_loadedConfig.TaskName);
+
+    partial void OnPrimaryStateMessageChanged(string? value)
+    {
+        if (!HasLoadedFacts && !string.IsNullOrWhiteSpace(value))
+        {
+            AuditHeadlineText = value;
+        }
+    }
+
+    partial void OnIsAuditRunningChanged(bool value)
+    {
+        if (value)
+        {
+            AuditHeadlineText = "Audit právě běží…";
+        }
+        else if (_lastStatus is not null)
+        {
+            UpdateSummaries(_lastStatus);
+        }
+        else if (!string.IsNullOrWhiteSpace(PrimaryStateMessage))
+        {
+            AuditHeadlineText = PrimaryStateMessage;
+        }
+    }
 
     public async Task SetConfigPathAsync(string? path)
     {
@@ -335,90 +386,199 @@ public sealed partial class SecurityViewModel : ObservableObject
         StaleDataMessage = FormatStaleWarning(data.CollectedAt, _service.UtcNow);
         OsSummaryText = FormatOsSummary(data.Os);
 
+        UpdateSummaries(data);
         RebuildCards(data);
+    }
+
+    private void UpdateSummaries(SecurityStatus data)
+    {
+        string deliveryText = data.LastAttempt?.Ok == false
+            ? "Poslední pokus selhal."
+            : data.LastAttempt?.Delivered switch
+            {
+                true => "Výsledek odeslán.",
+                false => "Výsledek zatím neodešel.",
+                null => string.Empty
+            };
+
+        string rebootText = data.Updates?.RebootPending switch
+        {
+            true => "Čeká na restart.",
+            false => "Restart není potřeba.",
+            null => "Restart: nezjištěno."
+        };
+
+        AuditHeadlineText = data.CollectedAt is not null
+            ? $"Audit {CollectedAgeText}"
+            : "Audit bez času sběru";
+
+        AuditSubtext = string.IsNullOrWhiteSpace(deliveryText)
+            ? rebootText
+            : $"{deliveryText} {rebootText}";
+
+        CollectionHeaderSummary = data.CollectedAt is not null
+            ? string.IsNullOrWhiteSpace(deliveryText)
+                ? $"Sběr {CollectedAtText}, {CollectedAgeText}."
+                : $"Sběr {CollectedAtText}, {CollectedAgeText}. {deliveryText}"
+            : deliveryText;
+
+        // Compact summaries for Home page
+        if (data.Antivirus is { Count: > 0 })
+        {
+            if (data.Antivirus.Any(a => a.Enabled == true))
+            {
+                CompactAntivirusState = "zapnuto";
+            }
+            else if (data.Antivirus.All(a => a.Enabled == false))
+            {
+                CompactAntivirusState = "vypnuto";
+            }
+            else
+            {
+                CompactAntivirusState = "nezjištěno";
+            }
+        }
+        else if (data.Defender is not null)
+        {
+            CompactAntivirusState = FormatBoolState(data.Defender.Realtime);
+        }
+        else
+        {
+            CompactAntivirusState = "nezjištěno";
+        }
+
+        if (data.Firewall is { } fw)
+        {
+            bool?[] profiles = [fw.Domain, fw.Private, fw.Public];
+            if (profiles.All(p => p == true))
+            {
+                CompactFirewallState = "zapnuto";
+            }
+            else if (profiles.All(p => p == false))
+            {
+                CompactFirewallState = "vypnuto";
+            }
+            else if (profiles.Any(p => p is not null))
+            {
+                CompactFirewallState = "částečně";
+            }
+            else
+            {
+                CompactFirewallState = "nezjištěno";
+            }
+        }
+        else
+        {
+            CompactFirewallState = "nezjištěno";
+        }
+
+        if (data.Bitlocker is { Count: > 0 })
+        {
+            var primary = data.Bitlocker.FirstOrDefault(v =>
+                string.Equals(v.Mount, "C:", StringComparison.OrdinalIgnoreCase)) ?? data.Bitlocker[0];
+            string mount = SecurityStatusService.TruncateText(primary.Mount) ?? "disku";
+            CompactBitLockerLabel = $"Šifrování {mount}";
+            CompactBitLockerState = FormatBitLockerProtection(primary.Protection);
+        }
+        else
+        {
+            CompactBitLockerLabel = "Šifrování disku";
+            CompactBitLockerState = "nezjištěno";
+        }
+
+        if (data.Rdp?.Enabled == true)
+        {
+            CompactRdpState = data.Rdp.Nla switch
+            {
+                true => "zapnuto, s NLA",
+                false => "zapnuto, bez NLA",
+                null => "zapnuto"
+            };
+        }
+        else
+        {
+            CompactRdpState = FormatBoolState(data.Rdp?.Enabled);
+        }
     }
 
     private void RebuildCards(SecurityStatus data)
     {
         Cards.Clear();
 
-        // 1. Antivir
-        var avRows = new List<SecurityCardRow>();
+        // 1. Ochrana (Antivir deduplicated, Defender, Firewall)
+        var protectionRows = new List<SecurityCardRow>();
         if (data.Antivirus is { Count: > 0 })
         {
+            var seenAntivirus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var av in data.Antivirus)
             {
                 string name = SecurityStatusService.TruncateText(av.Name) ?? "Neznámý antivir";
                 string state = FormatBoolState(av.Enabled);
                 if (av.Outdated is bool outdated)
                 {
-                    state += outdated ? " (zastaralý)" : " (aktuální)";
+                    state += outdated ? ", zastaralý" : ", aktuální";
                 }
 
-                avRows.Add(new SecurityCardRow(name, state));
+                string dedupKey = $"{name}\u001F{state}";
+                if (seenAntivirus.Add(dedupKey))
+                {
+                    protectionRows.Add(new SecurityCardRow(name, state));
+                }
             }
         }
 
         if (data.Defender is not null)
         {
-            avRows.Add(new SecurityCardRow(
+            protectionRows.Add(new SecurityCardRow(
                 "Defender – ochrana v reálném čase",
                 FormatBoolState(data.Defender.Realtime)));
-            avRows.Add(new SecurityCardRow(
+            protectionRows.Add(new SecurityCardRow(
                 "Defender – signatury",
                 FormatLocalDateTime(data.Defender.Signatures)));
         }
 
-        if (avRows.Count == 0)
+        if (protectionRows.Count == 0)
         {
-            avRows.Add(new SecurityCardRow("Stav", "nezjištěno"));
+            protectionRows.Add(new SecurityCardRow("Antivir", "nezjištěno"));
         }
 
-        Cards.Add(new SecurityCardViewModel("Antivir", avRows));
+        protectionRows.Add(new SecurityCardRow("Firewall: doména", FormatBoolState(data.Firewall?.Domain)));
+        protectionRows.Add(new SecurityCardRow("Firewall: privátní síť", FormatBoolState(data.Firewall?.Private)));
+        protectionRows.Add(new SecurityCardRow("Firewall: veřejná síť", FormatBoolState(data.Firewall?.Public)));
 
-        // 2. Firewall
-        Cards.Add(new SecurityCardViewModel("Firewall",
-        [
-            new SecurityCardRow("Doménový profil", FormatBoolState(data.Firewall?.Domain)),
-            new SecurityCardRow("Privátní profil", FormatBoolState(data.Firewall?.Private)),
-            new SecurityCardRow("Veřejný profil", FormatBoolState(data.Firewall?.Public))
-        ]));
+        Cards.Add(new SecurityCardViewModel("Ochrana", protectionRows));
 
-        // 3. Šifrování disku
-        var blRows = new List<SecurityCardRow>();
+        // 2. Systém a data (Šifrování disku, Windows Update, restart, zastaralé programy)
+        var systemRows = new List<SecurityCardRow>();
         if (data.Bitlocker is { Count: > 0 })
         {
             foreach (var vol in data.Bitlocker)
             {
                 string mount = SecurityStatusService.TruncateText(vol.Mount) ?? "Svazek";
-                blRows.Add(new SecurityCardRow(mount, FormatBitLockerProtection(vol.Protection)));
+                systemRows.Add(new SecurityCardRow($"Šifrování {mount}", FormatBitLockerProtection(vol.Protection)));
             }
         }
         else
         {
-            blRows.Add(new SecurityCardRow("Stav", "nezjištěno"));
+            systemRows.Add(new SecurityCardRow("Šifrování disku", "nezjištěno"));
         }
 
-        Cards.Add(new SecurityCardViewModel("Šifrování disku", blRows));
+        systemRows.Add(new SecurityCardRow("Poslední aktualizace Windows", FormatLocalDateTime(data.Updates?.LastInstall)));
+        systemRows.Add(new SecurityCardRow("Čeká na restart", FormatYesNoState(data.Updates?.RebootPending)));
+        systemRows.Add(new SecurityCardRow(
+            "Zastaralé programy",
+            data.OutdatedCount.HasValue
+                ? data.OutdatedCount.Value.ToString(CultureInfo.InvariantCulture)
+                : "nezjištěno"));
 
-        // 4. Windows Update a restart
-        Cards.Add(new SecurityCardViewModel("Windows Update a restart",
-        [
-            new SecurityCardRow("Poslední instalace", FormatLocalDateTime(data.Updates?.LastInstall)),
-            new SecurityCardRow("Čeká na restart", FormatYesNoState(data.Updates?.RebootPending))
-        ]));
+        Cards.Add(new SecurityCardViewModel("Systém a data", systemRows));
 
-        // 5. Vzdálená plocha
-        Cards.Add(new SecurityCardViewModel("Vzdálená plocha",
+        // 3. Vzdálený přístup (RDP, NLA, SMBv1)
+        Cards.Add(new SecurityCardViewModel("Vzdálený přístup",
         [
-            new SecurityCardRow("RDP", FormatBoolState(data.Rdp?.Enabled)),
-            new SecurityCardRow("NLA", FormatBoolState(data.Rdp?.Nla))
-        ]));
-
-        // 6. SMBv1
-        Cards.Add(new SecurityCardViewModel("SMBv1",
-        [
-            new SecurityCardRow("Protokol SMBv1", FormatBoolState(data.Smb1))
+            new SecurityCardRow("Vzdálená plocha", FormatBoolState(data.Rdp?.Enabled)),
+            new SecurityCardRow("Ověření NLA", FormatBoolState(data.Rdp?.Nla)),
+            new SecurityCardRow("SMBv1", FormatBoolState(data.Smb1))
         ]));
     }
 
@@ -459,6 +619,14 @@ public sealed partial class SecurityViewModel : ObservableObject
         CollectedAtText = "nezjištěno";
         CollectedAgeText = "nezjištěno";
         OsSummaryText = "nezjištěno";
+        CollectionHeaderSummary = string.Empty;
+        AuditHeadlineText = PrimaryStateMessage ?? "Čeká na první audit";
+        AuditSubtext = string.Empty;
+        CompactAntivirusState = "nezjištěno";
+        CompactFirewallState = "nezjištěno";
+        CompactBitLockerLabel = "Šifrování disku";
+        CompactBitLockerState = "nezjištěno";
+        CompactRdpState = "nezjištěno";
         Cards.Clear();
     }
 
