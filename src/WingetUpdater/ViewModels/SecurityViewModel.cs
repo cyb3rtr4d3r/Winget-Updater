@@ -178,7 +178,7 @@ public sealed partial class SecurityViewModel : ObservableObject
                 PortalUrl = null;
                 PortalDomain = null;
                 ClearFactsOnly();
-                PrimaryStateMessage = MapLoadStatusMessage(configResult.Status, configResult.ErrorMessage);
+                PrimaryStateMessage = MapConfigLoadStatusMessage(configResult.Status, configResult.ErrorMessage);
                 return;
             }
 
@@ -218,6 +218,12 @@ public sealed partial class SecurityViewModel : ObservableObject
 
         try
         {
+            var preRunStatus = await _service.LoadStatusAsync(_loadedConfig.StatusFile, ct);
+            if (preRunStatus.Status == SecurityLoadStatus.Ok && preRunStatus.Data is not null)
+            {
+                baselineAttemptAt = preRunStatus.Data.LastAttempt?.At;
+            }
+
             var runResult = await _service.RunAuditTaskAsync(_loadedConfig.TaskName, ct);
             if (!runResult.Started || runResult.ExitCode != 0)
             {
@@ -354,13 +360,12 @@ public sealed partial class SecurityViewModel : ObservableObject
 
         if (data.Defender is not null)
         {
-            string defState = FormatBoolState(data.Defender.Enabled);
-            if (data.Defender.RealTimeProtection is bool rtp)
-            {
-                defState += $", ochrana v reálném čase: {FormatBoolState(rtp)}";
-            }
-
-            avRows.Add(new SecurityCardRow("Windows Defender", defState));
+            avRows.Add(new SecurityCardRow(
+                "Defender – ochrana v reálném čase",
+                FormatBoolState(data.Defender.Realtime)));
+            avRows.Add(new SecurityCardRow(
+                "Defender – signatury",
+                FormatLocalDateTime(data.Defender.Signatures)));
         }
 
         if (avRows.Count == 0)
@@ -399,7 +404,7 @@ public sealed partial class SecurityViewModel : ObservableObject
         Cards.Add(new SecurityCardViewModel("Windows Update a restart",
         [
             new SecurityCardRow("Poslední instalace", FormatLocalDateTime(data.Updates?.LastInstall)),
-            new SecurityCardRow("Čeká na restart", FormatBoolState(data.Updates?.RebootPending))
+            new SecurityCardRow("Čeká na restart", FormatYesNoState(data.Updates?.RebootPending))
         ]));
 
         // 5. Vzdálená plocha
@@ -456,6 +461,13 @@ public sealed partial class SecurityViewModel : ObservableObject
         Cards.Clear();
     }
 
+    private static string MapConfigLoadStatusMessage(SecurityLoadStatus status, string? errorMessage) => status switch
+    {
+        SecurityLoadStatus.Missing => "Konfigurační soubor nenalezen",
+        SecurityLoadStatus.UnsupportedSchema => "Aktualizuj aplikaci",
+        _ => SecurityStatusService.TruncateText(errorMessage) ?? "Konfigurační soubor nelze přečíst."
+    };
+
     private static string MapLoadStatusMessage(SecurityLoadStatus status, string? fallback) => status switch
     {
         SecurityLoadStatus.Missing => "Čeká na první audit",
@@ -468,6 +480,13 @@ public sealed partial class SecurityViewModel : ObservableObject
     {
         true => "zapnuto",
         false => "vypnuto",
+        null => "nezjištěno"
+    };
+
+    public static string FormatYesNoState(bool? value) => value switch
+    {
+        true => "ano",
+        false => "ne",
         null => "nezjištěno"
     };
 

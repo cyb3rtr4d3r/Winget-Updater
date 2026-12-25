@@ -48,9 +48,8 @@ public sealed record SecurityAntivirusItem
 
 public sealed record SecurityDefenderInfo
 {
-    public bool? Enabled { get; init; }
-    public bool? RealTimeProtection { get; init; }
-    public bool? Outdated { get; init; }
+    public bool? Realtime { get; init; }
+    public DateTimeOffset? Signatures { get; init; }
 }
 
 public sealed record SecurityFirewallInfo

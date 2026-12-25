@@ -160,7 +160,10 @@ public sealed partial class SecurityStatusService : ISecurityStatusService
         var read = await ReadUtf8FileWithRetryAsync(configFilePath, cancellationToken);
         if (read.Status != SecurityLoadStatus.Ok || read.Content is null)
         {
-            return new SecurityConfigLoadResult(read.Status, null, read.ErrorMessage);
+            string? message = read.Status == SecurityLoadStatus.Missing
+                ? "Konfigurační soubor nenalezen"
+                : "Konfigurační soubor nelze přečíst.";
+            return new SecurityConfigLoadResult(read.Status, null, message);
         }
 
         SecurityAgentConfig? config;
@@ -170,12 +173,18 @@ public sealed partial class SecurityStatusService : ISecurityStatusService
         }
         catch (JsonException)
         {
-            return new SecurityConfigLoadResult(SecurityLoadStatus.Invalid, null, "Stav nelze přečíst");
+            return new SecurityConfigLoadResult(
+                SecurityLoadStatus.Invalid,
+                null,
+                "Konfigurační soubor obsahuje neplatný JSON.");
         }
 
         if (config is null)
         {
-            return new SecurityConfigLoadResult(SecurityLoadStatus.Invalid, null, "Stav nelze přečíst");
+            return new SecurityConfigLoadResult(
+                SecurityLoadStatus.Invalid,
+                null,
+                "Konfigurační soubor nelze přečíst.");
         }
 
         if (config.Schema > SupportedSchemaVersion)
@@ -185,7 +194,10 @@ public sealed partial class SecurityStatusService : ISecurityStatusService
 
         if (config.Schema is not null and < 1)
         {
-            return new SecurityConfigLoadResult(SecurityLoadStatus.Invalid, null, "Stav nelze přečíst");
+            return new SecurityConfigLoadResult(
+                SecurityLoadStatus.Invalid,
+                null,
+                "Konfigurační soubor má neplatnou verzi schématu.");
         }
 
         if (!IsValidTaskName(config.TaskName))
