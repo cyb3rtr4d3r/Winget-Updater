@@ -31,13 +31,19 @@ public sealed partial class MainViewModel : ObservableObject
         IWingetService wingetService,
         ISettingsService? settingsService = null,
         Action<string>? copyToClipboard = null,
-        IAuditLogService? auditLogService = null)
+        IAuditLogService? auditLogService = null,
+        ISecurityStatusService? securityStatusService = null)
     {
         _wingetService = wingetService;
         _settingsService = settingsService ?? new SettingsService();
         _auditLogService = auditLogService ?? new AuditLogService();
         _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
         _settings = _settingsService.Load();
+
+        Security = new SecurityViewModel(
+            securityStatusService ?? new SecurityStatusService(),
+            _settings.SecurityAgentConfig,
+            OnSecurityConfigPathChanged);
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
@@ -60,6 +66,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public AppSettings CurrentSettings => _settings;
+
+    public SecurityViewModel Security { get; }
+
+    [ObservableProperty]
+    private bool _showSecurity;
 
     public string AppVersionText { get; } = ResolveAppVersion();
 
@@ -113,6 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanInteractWithList))]
     [NotifyPropertyChangedFor(nameof(HasFailedPackages))]
     [NotifyPropertyChangedFor(nameof(ShowSummaryBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowPostUpgradeAuditOffer))]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
     private bool _isUpdating;
 
@@ -133,9 +145,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSummaryBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowPostUpgradeAuditOffer))]
     private bool _hasSummary;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPostUpgradeAuditOffer))]
     private int _succeededCount;
 
     [ObservableProperty]
@@ -186,6 +200,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasFailedPackages => FailedCount > 0 && !IsUpdating && !IsLoading;
 
     public bool ShowSummaryBanner => HasSummary && !IsUpdating;
+
+    public bool ShowPostUpgradeAuditOffer => ShowSummaryBanner && Security.IsConfigured && SucceededCount > 0;
 
     public bool IsEmptyState => !IsLoading && TotalCount == 0 && string.IsNullOrWhiteSpace(ErrorBannerMessage);
 
@@ -802,6 +818,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenHistory()
     {
+        ShowSecurity = false;
         RefreshHistory();
         ShowHistory = true;
     }
@@ -810,6 +827,54 @@ public sealed partial class MainViewModel : ObservableObject
     private void CloseHistory()
     {
         ShowHistory = false;
+    }
+
+    [RelayCommand]
+    private async Task OpenSecurityAsync()
+    {
+        if (!Security.IsConfigured)
+        {
+            return;
+        }
+
+        ShowHistory = false;
+        ShowSecurity = true;
+        await Security.RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void CloseSecurity()
+    {
+        ShowSecurity = false;
+    }
+
+    [RelayCommand]
+    private async Task RunPostUpgradeAuditAsync()
+    {
+        if (!Security.IsConfigured)
+        {
+            return;
+        }
+
+        ShowHistory = false;
+        ShowSecurity = true;
+        await Security.RefreshAsync();
+        if (Security.CanRunAudit)
+        {
+            await Security.RunAuditAsync();
+        }
+    }
+
+    private void OnSecurityConfigPathChanged(string? path)
+    {
+        _settings = _settings with { SecurityAgentConfig = path };
+        _settingsService.Save(_settings);
+        if (!Security.IsConfigured)
+        {
+            ShowSecurity = false;
+        }
+
+        OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
     }
 
     [RelayCommand]

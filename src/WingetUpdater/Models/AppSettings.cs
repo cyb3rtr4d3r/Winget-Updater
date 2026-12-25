@@ -14,4 +14,5 @@ public sealed record AppSettings
     public bool IsWindowMaximized { get; init; }
     public string SortColumn { get; init; } = "Name";
     public bool SortDescending { get; init; }
+    public string? SecurityAgentConfig { get; init; }
 }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Microsoft.Win32;
 using WingetUpdater.Models;
 using WingetUpdater.Services;
 using WingetUpdater.ViewModels;
@@ -32,10 +33,42 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _viewModel.ShowSecurity)
+        {
+            _viewModel.CloseSecurityCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && _viewModel.ShowHistory)
         {
             _viewModel.CloseHistoryCommand.Execute(null);
             e.Handled = true;
+        }
+    }
+
+    private void SecurityPanel_CloseRequested(object? sender, EventArgs e)
+    {
+        _viewModel.CloseSecurityCommand.Execute(null);
+    }
+
+    private async void ConfigureSecurityButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Vyberte konfigurační soubor gui.json",
+            Filter = "JSON soubory (*.json)|*.json|Všechny soubory (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            await _viewModel.Security.SetConfigPathAsync(dialog.FileName);
+            if (_viewModel.Security.IsConfigured)
+            {
+                _viewModel.ShowHistory = false;
+                _viewModel.ShowSecurity = true;
+            }
         }
     }
 

@@ -5,6 +5,7 @@
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
+                 xmlns:views="clr-namespace:WingetUpdater.Views"
                  mc:Ignorable="d"
                  Title="Winget-Updater"
                  Icon="pack://application:,,,/Assets/app.ico"
@@ -38,6 +39,13 @@
                                FontSize="11.5"
                                VerticalAlignment="Center"
                                Margin="0,0,8,0" />
+                    <ui:Button Click="ConfigureSecurityButton_Click"
+                               Appearance="Transparent"
+                               ToolTip="Vybrat konfiguraci panelu Zabezpečení (gui.json)…"
+                               Margin="0,0,4,0"
+                               Padding="8,4">
+                        <ui:SymbolIcon Symbol="Settings24" FontSize="16" />
+                    </ui:Button>
                     <ui:Button Command="{Binding ToggleThemeCommand}"
                                Appearance="Transparent"
                                ToolTip="Přepnout světlý / tmavý motiv"
@@ -99,6 +107,17 @@
                             <ui:SymbolIcon Symbol="Search24" />
                         </ui:TextBox.Icon>
                     </ui:TextBox>
+
+                    <ui:Button Command="{Binding OpenSecurityCommand}"
+                               Visibility="{Binding Security.IsConfigured, Converter={StaticResource BoolToVis}}"
+                               ToolTip="Zobrazit stav zabezpečení zařízení"
+                               Margin="0,0,10,0"
+                               Padding="12,8">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="16" Margin="0,0,6,0" />
+                            <TextBlock Text="Zabezpečení" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ui:Button>
 
                     <ui:Button Command="{Binding OpenHistoryCommand}"
                                ToolTip="Zobrazit historii aktualizací a audit log"
@@ -263,16 +282,28 @@
                             </TextBlock>
                         </StackPanel>
 
-                        <ui:Button Grid.Column="1"
-                                   Command="{Binding RetryFailedCommand}"
-                                   Visibility="{Binding HasFailedPackages, Converter={StaticResource BoolToVis}}"
-                                   Appearance="Primary"
-                                   Padding="12,6">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="15" Margin="0,0,6,0" />
-                                <TextBlock Text="Zopakovat neúspěšné" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ui:Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Command="{Binding RunPostUpgradeAuditCommand}"
+                                       Visibility="{Binding ShowPostUpgradeAuditOffer, Converter={StaticResource BoolToVis}}"
+                                       Appearance="Secondary"
+                                       Margin="0,0,8,0"
+                                       Padding="12,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ShieldCheckmark20" FontSize="15" Margin="0,0,6,0" />
+                                    <TextBlock Text="Spustit audit" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
+
+                            <ui:Button Command="{Binding RetryFailedCommand}"
+                                       Visibility="{Binding HasFailedPackages, Converter={StaticResource BoolToVis}}"
+                                       Appearance="Primary"
+                                       Padding="12,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="15" Margin="0,0,6,0" />
+                                    <TextBlock Text="Zopakovat neúspěšné" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ui:Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
@@ -935,6 +966,22 @@
                         <Run Text="{Binding AuditLogFilePath, Mode=OneWay}" FontFamily="Cascadia Mono, Consolas" />
                     </TextBlock>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Security Status Overlay -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding ShowSecurity, Converter={StaticResource BoolToVis}}"
+              Background="#80000000"
+              Panel.ZIndex="100">
+            <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="28,12,28,20"
+                    Padding="20">
+                <views:SecurityPanel DataContext="{Binding Security}"
+                                     CloseRequested="SecurityPanel_CloseRequested" />
             </Border>
         </Grid>
     </Grid>
