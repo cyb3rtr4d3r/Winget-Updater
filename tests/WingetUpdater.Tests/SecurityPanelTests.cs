@@ -641,6 +641,34 @@ public class SecurityPanelTests : IDisposable
         Assert.Equal(expectedText, rebootRow.Value);
     }
 
+    [Fact]
+    public async Task RefreshAsync_WithValidPortalUrl_LastHasPortalUrlNotificationHasValueTrue()
+    {
+        string statusPath = Path.Combine(_tempDir, "portal-notify.json");
+        File.Copy(SamplePath("status-ok.json"), statusPath);
+        string configPath = WriteConfigFile(statusPath, portalUrl: "https://portal.example/devices");
+
+        var service = new SecurityStatusService(
+            delayProvider: (_, _) => Task.CompletedTask,
+            isAdminProvider: () => false);
+
+        var vm = new SecurityViewModel(service, configPath);
+
+        var observedHasPortalValues = new List<bool>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SecurityViewModel.HasPortalUrl))
+            {
+                observedHasPortalValues.Add(vm.HasPortalUrl);
+            }
+        };
+
+        await vm.RefreshAsync();
+
+        Assert.NotEmpty(observedHasPortalValues);
+        Assert.True(observedHasPortalValues[^1]);
+    }
+
     private sealed class DummyWingetService : IWingetService
     {
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)

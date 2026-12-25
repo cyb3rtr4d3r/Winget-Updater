@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>WingetUpdater</AssemblyName>
     <RootNamespace>WingetUpdater</RootNamespace>
-    <Version>0.5.0</Version>
+    <Version>0.5.1</Version>
     <Product>Winget-Updater</Product>
     <Description>Moderní desktopová aplikace pro správu aktualizací přes winget</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

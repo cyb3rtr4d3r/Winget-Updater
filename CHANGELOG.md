@@ -4,6 +4,12 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.5.1] - 2026-12-26
+
+### Opraveno
+- **WPF-UI**: Opraveno zobrazování tlačítka **Portál** v panelu Zabezpečení – pole `_portalDomain` v `SecurityViewModel` nyní oznamuje také změnu `HasPortalUrl` (`[NotifyPropertyChangedFor(nameof(HasPortalUrl))]`).
+- **Testy**: Rozšířeno na **64 xUnit testů** (přidán regresní test oznámení `PropertyChanged` pro `HasPortalUrl`).
+
 ## [0.5.0] - 2026-12-25
 
 ### Přidáno

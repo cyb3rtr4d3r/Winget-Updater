@@ -122,6 +122,7 @@ public sealed partial class SecurityViewModel : ObservableObject
     private string? _portalUrl;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPortalUrl))]
     [NotifyPropertyChangedFor(nameof(PortalButtonText))]
     private string? _portalDomain;
 
