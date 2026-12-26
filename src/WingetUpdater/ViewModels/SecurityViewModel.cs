@@ -813,26 +813,26 @@ public sealed partial class SecurityViewModel : ObservableObject
                 rows.Add(new SecurityCardRow(name, healthText, SecurityStateKind.None));
             }
         }
-        else if (data.Disks is not null)
+        else
         {
             rows.Add(new SecurityCardRow("Disky", "nezjištěno", SecurityStateKind.None));
         }
 
-        if (data.Crashes is { } crashes)
-        {
-            string label = crashes.Days is int days
-                ? $"Pády systému (za {days} dní)"
-                : "Pády systému";
+        string restartsLabel = data.Crashes?.Days is int restartDays
+            ? $"Restarty bez řádného vypnutí (za {restartDays} dní)"
+            : "Restarty bez řádného vypnutí";
+        string restartsValue = data.Crashes?.Unexpected is int unexpected
+            ? unexpected.ToString(CultureInfo.InvariantCulture)
+            : "nezjištěno";
+        rows.Add(new SecurityCardRow(restartsLabel, restartsValue, SecurityStateKind.None));
 
-            string value = (crashes.Unexpected, crashes.Bluescreen) switch
-            {
-                (int u, int b) => $"{u} neočekávané, {b} modré obrazovky",
-                (int u, null) => $"{u} neočekávané, modré obrazovky: nezjištěno",
-                (null, int b) => $"neočekávané: nezjištěno, {b} modré obrazovky",
-                _ => "nezjištěno"
-            };
-            rows.Add(new SecurityCardRow(label, value, SecurityStateKind.None));
-        }
+        string bsodLabel = data.Crashes?.Days is int bsodDays
+            ? $"Modré obrazovky (za {bsodDays} dní)"
+            : "Modré obrazovky";
+        string bsodValue = data.Crashes?.Bluescreen is int bluescreen
+            ? bluescreen.ToString(CultureInfo.InvariantCulture)
+            : "nezjištěno";
+        rows.Add(new SecurityCardRow(bsodLabel, bsodValue, SecurityStateKind.None));
 
         rows.Add(new SecurityCardRow("Secure Boot", FormatBoolState(data.SecureBoot), ToStateKind(data.SecureBoot)));
 
@@ -899,9 +899,9 @@ public sealed partial class SecurityViewModel : ObservableObject
         return (tpm.Present, tpm.Ready) switch
         {
             (true, true) => ("zapnuto", SecurityStateKind.Enabled),
-            (true, false) => ("částečně (nepřipraven)", SecurityStateKind.Partial),
-            (true, null) => ("částečně", SecurityStateKind.Partial),
-            (false, _) => ("vypnuto", SecurityStateKind.Disabled),
+            (true, false) => ("nepřipraven", SecurityStateKind.Partial),
+            (true, null) => ("nezjištěno", SecurityStateKind.Unknown),
+            (false, _) => ("nenalezen", SecurityStateKind.Disabled),
             _ => ("nezjištěno", SecurityStateKind.Unknown)
         };
     }
@@ -922,6 +922,7 @@ public sealed partial class SecurityViewModel : ObservableObject
 
     private void ClearState()
     {
+        IsLoading = false;
         _loadedConfig = null;
         _lastStatus = null;
         PortalUrl = null;

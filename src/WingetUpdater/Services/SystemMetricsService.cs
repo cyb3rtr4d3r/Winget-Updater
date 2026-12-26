@@ -242,8 +242,9 @@ public sealed class SystemMetricsService : ISystemMetricsService
         }
 
         int pct = Math.Clamp((int)batteryLifePercent, 0, 100);
-        bool isCharging = acLineStatus == 1 || (batteryFlag & 8) != 0;
-        return new BatterySnapshot(BatteryStatusKind.Present, pct, isCharging);
+        bool isCharging = (batteryFlag & 8) != 0;
+        bool isPluggedIn = acLineStatus == 1;
+        return new BatterySnapshot(BatteryStatusKind.Present, pct, isCharging, isPluggedIn);
     }
 
     public static IReadOnlyList<TopProcessMemoryItem> AggregateTopProcesses(

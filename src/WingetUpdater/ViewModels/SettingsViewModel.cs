@@ -18,6 +18,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public static readonly Color LightSecondaryAccent = Color.FromRgb(0x09, 0x69, 0x77); // #096977
     public static readonly Color LightTertiaryAccent = Color.FromRgb(0x07, 0x58, 0x64);  // #075864
 
+    public static readonly Color DarkLowSpaceWarningColor = Color.FromRgb(0xE8, 0x9E, 0x25);  // #E89E25
+    public static readonly Color LightLowSpaceWarningColor = Color.FromRgb(0x9A, 0x5B, 0x00); // #9A5B00 (>= 4.5:1 on white)
+
     private readonly AppSettingsStore _settingsStore;
     private readonly Action<ApplicationTheme, string> _applyAppearanceAction;
     private bool _isApplyingAppearance;
@@ -164,33 +167,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     public static Color GetSecurityTurquoiseColor(ApplicationTheme theme) =>
         theme == ApplicationTheme.Light ? LightPrimaryAccent : DarkPrimaryAccent;
 
+    public static Color GetLowSpaceWarningColor(ApplicationTheme theme) =>
+        theme == ApplicationTheme.Light ? LightLowSpaceWarningColor : DarkLowSpaceWarningColor;
+
     public static void ApplyAppearanceDefault(ApplicationTheme theme, string accentSource)
     {
         ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: false);
 
-        Color secTurquoise = GetSecurityTurquoiseColor(theme);
-        Color secOnFill = theme == ApplicationTheme.Light
-            ? Colors.White
-            : Color.FromRgb(0x06, 0x20, 0x25);
-
         if (string.Equals(accentSource, "windows", StringComparison.OrdinalIgnoreCase))
         {
             ApplicationAccentColorManager.ApplySystemAccent();
-            UpdateDynamicBrushes(
-                ApplicationAccentColorManager.PrimaryAccent,
-                secTurquoise,
-                secOnFill);
-            return;
         }
-
-        if (theme == ApplicationTheme.Light)
+        else if (theme == ApplicationTheme.Light)
         {
             ApplicationAccentColorManager.Apply(
                 LightPrimaryAccent,
                 LightPrimaryAccent,
                 LightSecondaryAccent,
                 LightTertiaryAccent);
-            UpdateDynamicBrushes(LightPrimaryAccent, secTurquoise, secOnFill);
         }
         else
         {
@@ -199,19 +193,44 @@ public sealed partial class SettingsViewModel : ObservableObject
                 DarkPrimaryAccent,
                 DarkSecondaryAccent,
                 DarkTertiaryAccent);
-            UpdateDynamicBrushes(DarkPrimaryAccent, secTurquoise, secOnFill);
+        }
+
+        var resources = System.Windows.Application.Current?.Resources;
+        if (resources is not null)
+        {
+            ApplyDynamicBrushes(resources, theme, accentSource);
         }
     }
 
-    private static void UpdateDynamicBrushes(
-        Color primary,
-        Color securityTurquoise,
-        Color securityOnFill)
+    public static void ApplyDynamicBrushes(
+        System.Windows.ResourceDictionary resources,
+        ApplicationTheme theme,
+        string accentSource,
+        Color? windowsPrimaryOverride = null,
+        Color? windowsSecondaryOverride = null)
     {
-        var resources = System.Windows.Application.Current?.Resources;
-        if (resources is null)
+        Color secTurquoise = GetSecurityTurquoiseColor(theme);
+        Color secOnFill = theme == ApplicationTheme.Light
+            ? Colors.White
+            : Color.FromRgb(0x06, 0x20, 0x25);
+        Color lowSpaceWarning = GetLowSpaceWarningColor(theme);
+
+        Color primary;
+        Color secondary;
+        if (string.Equals(accentSource, "windows", StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            primary = windowsPrimaryOverride ?? ApplicationAccentColorManager.PrimaryAccent;
+            secondary = windowsSecondaryOverride ?? ApplicationAccentColorManager.SecondaryAccent;
+        }
+        else if (theme == ApplicationTheme.Light)
+        {
+            primary = LightPrimaryAccent;
+            secondary = LightSecondaryAccent;
+        }
+        else
+        {
+            primary = DarkPrimaryAccent;
+            secondary = DarkSecondaryAccent;
         }
 
         static SolidColorBrush Frozen(Color c)
@@ -221,9 +240,17 @@ public sealed partial class SettingsViewModel : ObservableObject
             return b;
         }
 
-        resources["AppAccentBrush"] = Frozen(primary);
-        resources["SecurityTurquoiseBrush"] = Frozen(securityTurquoise);
-        resources["SecurityTurquoiseOnFillBrush"] = Frozen(securityOnFill);
+        var primaryBrush = Frozen(primary);
+        var secondaryBrush = Frozen(secondary);
+
+        resources["AppAccentBrush"] = primaryBrush;
+        resources["ProgressBarForeground"] = primaryBrush;
+        resources["ProgressRingForegroundThemeBrush"] = primaryBrush;
+        resources["RadioButtonOuterEllipseCheckedStroke"] = primaryBrush;
+        resources["RadioButtonOuterEllipseCheckedStrokePointerOver"] = secondaryBrush;
+        resources["SecurityTurquoiseBrush"] = Frozen(secTurquoise);
+        resources["SecurityTurquoiseOnFillBrush"] = Frozen(secOnFill);
+        resources["LowSpaceWarningBrush"] = Frozen(lowSpaceWarning);
     }
 
     public static double ComputeContrastRatio(Color foreground, Color background)

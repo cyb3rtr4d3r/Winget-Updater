@@ -18,6 +18,7 @@
             <SolidColorBrush x:Key="AppAccentBrush" Color="#35B8C9" />
             <SolidColorBrush x:Key="SecurityTurquoiseBrush" Color="#35B8C9" />
             <SolidColorBrush x:Key="SecurityTurquoiseOnFillBrush" Color="#062025" />
+            <SolidColorBrush x:Key="LowSpaceWarningBrush" Color="#E89E25" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

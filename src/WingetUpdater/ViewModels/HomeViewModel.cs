@@ -235,6 +235,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public void StopTelemetry()
     {
         IsTelemetryActive = false;
+        _previousCpuSample = null;
     }
 
     public async Task SampleTelemetryTickAsync(bool forceDisks = false, bool forceProcesses = false)
@@ -282,7 +283,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 EnqueueCapped(_cpuSamples, cpuPct);
                 CpuSparklinePoints = BuildSparklinePoints(_cpuSamples.ToList(), SparklineWidth, SparklineHeight);
             }
-            else if (_cpuSamples.Count == 0)
+            else
             {
                 CpuPercentText = "nezjištěno";
             }
@@ -317,7 +318,9 @@ public sealed partial class HomeViewModel : ObservableObject
                     ShowBatteryRow = true;
                     BatteryText = snapshot.battery.IsCharging
                         ? $"{snapshot.battery.Percent} %, nabíjí se"
-                        : $"{snapshot.battery.Percent} %";
+                        : snapshot.battery.IsPluggedIn
+                            ? $"{snapshot.battery.Percent} %, v zásuvce"
+                            : $"{snapshot.battery.Percent} %";
                     break;
             }
 

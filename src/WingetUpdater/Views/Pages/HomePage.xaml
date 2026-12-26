@@ -197,9 +197,9 @@
                                                                 Visibility="{Binding IsLowSpace, Converter={StaticResource BoolToVis}}"
                                                                 VerticalAlignment="Center"
                                                                 Margin="6,0,0,0">
-                                                        <ui:SymbolIcon Symbol="Warning16" Foreground="#E89E25" FontSize="13" Margin="0,0,3,0" />
+                                                        <ui:SymbolIcon Symbol="Warning16" Foreground="{DynamicResource LowSpaceWarningBrush}" FontSize="13" Margin="0,0,3,0" />
                                                         <TextBlock Text="málo místa"
-                                                                   Foreground="#E89E25"
+                                                                   Foreground="{DynamicResource LowSpaceWarningBrush}"
                                                                    FontSize="11.5"
                                                                    FontWeight="SemiBold" />
                                                     </StackPanel>

@@ -53,7 +53,11 @@ public enum BatteryStatusKind
     Present
 }
 
-public sealed record BatterySnapshot(BatteryStatusKind Kind, int? Percent, bool IsCharging);
+public sealed record BatterySnapshot(
+    BatteryStatusKind Kind,
+    int? Percent,
+    bool IsCharging,
+    bool IsPluggedIn = false);
 
 public sealed record TopProcessMemoryItem(string Name, long WorkingSetBytes)
 {
