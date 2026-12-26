@@ -398,6 +398,9 @@ public class NavigationRedesignTests : IDisposable
                     app.Resources["BoolToVis"] = new BoolToVisibilityConverter();
                     app.Resources["InverseBoolToVis"] = new BoolToVisibilityConverter { Invert = true };
                     app.Resources["StatusToBrush"] = new StatusToBrushConverter();
+                    app.Resources["AppAccentBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
+                    app.Resources["SecurityTurquoiseBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
+                    app.Resources["SecurityTurquoiseOnFillBrush"] = new SolidColorBrush(Color.FromRgb(0x06, 0x20, 0x25));
                 }
 
                 var audit = new InMemoryAuditLogService();
@@ -727,6 +730,155 @@ public class NavigationRedesignTests : IDisposable
 
         gate.SetResult(new PackageUpgradeResult(true, 0));
         await runningUpgrade;
+    }
+
+    // --- Regression tests for Stage 2 fixes A1-A3 (must fail before fixes) ---
+
+    [Fact]
+    public async Task A1_RefreshRelativeTimes_DoesNotOverwriteRunningAuditHeadline()
+    {
+        string statusPath = Path.Combine(_tempDir, "a1-status.json");
+        File.WriteAllText(statusPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "lastAttempt": {"at": "2026-12-25T10:00:00Z", "ok": true, "error": null, "delivered": true},
+              "collectedAt": "2026-12-25T10:00:00Z"
+            }
+            """);
+        string cfgPath = Path.Combine(_tempDir, "a1-gui.json");
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            taskName = @"\Example\Device audit",
+            statusFile = statusPath
+        }));
+
+        var pollGate = new TaskCompletionSource();
+        var currentUtc = new DateTimeOffset(2026, 12, 25, 10, 15, 0, TimeSpan.Zero);
+        var service = new SecurityStatusService(
+            utcNowProvider: () => currentUtc,
+            delayProvider: async (_, ct) =>
+            {
+                await pollGate.Task.WaitAsync(ct);
+            },
+            processRunner: (_, _, _) => Task.FromResult(new SecurityTaskRunResult(true, 0)),
+            isAdminProvider: () => false);
+
+        var vm = new SecurityViewModel(service, cfgPath);
+        await vm.RefreshAsync();
+
+        var runningAudit = vm.RunAuditAsync();
+        Assert.True(vm.IsAuditRunning);
+        Assert.Equal("Audit právě běží…", vm.AuditHeadlineText);
+
+        currentUtc = currentUtc.AddMinutes(1);
+        vm.RefreshRelativeTimes();
+
+        Assert.Equal("Audit právě běží…", vm.AuditHeadlineText);
+
+        vm.CancelAudit();
+        pollGate.TrySetResult();
+        await runningAudit;
+    }
+
+    [Fact]
+    public async Task A2_FailedPinOperation_DoesNotShowUpdatesCheckFailedOnHome()
+    {
+        var winget = new FailingPinWingetService(
+            [new("App One", "One.App", "1.0", "2.0", "winget")]);
+
+        var vm = new MainViewModel(
+            winget,
+            new InMemorySettingsService(),
+            _ => { },
+            new InMemoryAuditLogService(),
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { });
+
+        await vm.RefreshAsync();
+        Assert.Equal("1 aktualizace k instalaci", vm.Home.UpdatesHeadline);
+
+        await vm.TogglePinCommand.ExecuteAsync(vm.Packages[0]);
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.ErrorBannerMessage));
+        Assert.Equal("1 aktualizace k instalaci", vm.Home.UpdatesHeadline);
+    }
+
+    [Fact]
+    public async Task A3_ChangingConfigDuringInFlightRefresh_LoadsNewConfigNotOld()
+    {
+        string statusOld = Path.Combine(_tempDir, "a3-old-status.json");
+        File.WriteAllText(statusOld, """{"schema": 1, "device": "OLD-PC"}""");
+        string cfgOld = Path.Combine(_tempDir, "a3-old-gui.json");
+        File.WriteAllText(cfgOld, JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            taskName = @"\Example\Old audit",
+            statusFile = statusOld
+        }));
+
+        string statusNew = Path.Combine(_tempDir, "a3-new-status.json");
+        File.WriteAllText(statusNew, """{"schema": 1, "device": "NEW-PC"}""");
+        string cfgNew = Path.Combine(_tempDir, "a3-new-gui.json");
+        File.WriteAllText(cfgNew, JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            taskName = @"\Example\New audit",
+            statusFile = statusNew
+        }));
+
+        var oldGate = new TaskCompletionSource();
+        var service = new GatedConfigSecurityService(
+            new SecurityStatusService(delayProvider: (_, _) => Task.CompletedTask, isAdminProvider: () => false),
+            cfgOld,
+            oldGate.Task);
+
+        var vm = new SecurityViewModel(service, cfgOld);
+        var oldRefresh = vm.RefreshAsync();
+
+        // While old refresh is in flight, switch to new config
+        var switchTask = vm.SetConfigPathAsync(cfgNew);
+        oldGate.TrySetResult();
+
+        await Task.WhenAll(oldRefresh, switchTask);
+
+        Assert.Equal(cfgNew, vm.ConfigFilePath);
+        Assert.Equal("NEW-PC", vm.DeviceName);
+    }
+
+    private sealed class FailingPinWingetService(IReadOnlyList<WingetPackage> packages) : IWingetService
+    {
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(packages);
+        public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(true, 0));
+        public Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<WingetPin>>([]);
+        public Task<PackageUpgradeResult> PinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(false, 1, "Pin selhal"));
+        public Task<PackageUpgradeResult> UnpinPackageAsync(WingetPackage package, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PackageUpgradeResult(false, 1, "Unpin selhal"));
+    }
+
+    private sealed class GatedConfigSecurityService(ISecurityStatusService inner, string gatedPath, Task gate) : ISecurityStatusService
+    {
+        public DateTimeOffset UtcNow => inner.UtcNow;
+        public bool IsRunningAsAdministrator() => inner.IsRunningAsAdministrator();
+        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken = default) => inner.DelayAsync(delay, cancellationToken);
+        public void OpenPortalUrl(string portalUrl) => inner.OpenPortalUrl(portalUrl);
+        public Task<SecurityTaskRunResult> RunAuditTaskAsync(string taskName, CancellationToken cancellationToken = default) => inner.RunAuditTaskAsync(taskName, cancellationToken);
+        public Task<SecurityStatusLoadResult> LoadStatusAsync(string statusFilePath, CancellationToken cancellationToken = default) => inner.LoadStatusAsync(statusFilePath, cancellationToken);
+
+        public async Task<SecurityConfigLoadResult> LoadConfigAsync(string configFilePath, CancellationToken cancellationToken = default)
+        {
+            if (string.Equals(configFilePath, gatedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await gate.WaitAsync(cancellationToken);
+            }
+
+            return await inner.LoadConfigAsync(configFilePath, cancellationToken);
+        }
     }
 
     private sealed class DelayedSecurityStatusService(ISecurityStatusService inner, int loadDelayMs) : ISecurityStatusService
