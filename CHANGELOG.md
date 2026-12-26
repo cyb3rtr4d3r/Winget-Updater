@@ -4,6 +4,20 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.7.0] - 2026-12-26
+
+### Přidáno
+- **WPF-UI (`F5.8`, `F5.11–F5.13`, Etapa 2)**: Místní telemetrie na Přehledu bez práv správce (`SystemMetricsService`: `GetSystemTimes`, `GlobalMemoryStatusEx`, `DriveInfo`, `Environment.TickCount64`, `GetSystemPowerStatus`, `Process.GetProcesses`).
+  - Procesor a paměť s 2minutovým `Polyline` grafem (60 vzorků v paměti, obnova po 2 s jen při viditelném Přehledu a neminimalizovaném okně), pevné disky (obnova po 60 s, oranžová výstraha *málo místa* pod 10 % volného místa), doba běhu, volitelný stav baterie (skrytý bez baterie) a 3 procesy s největší pamětí (*přibližně*, obnova po 10 s).
+- **WPF-UI (`F5.9`)**: Audity spuštěné z aplikace se zapisují do `audit-log.jsonl` jako `action: "audit"` (kompatibilní se staršími verzemi i Tauri) a zobrazují se v Historii jako *Audit zařízení*.
+- **WPF-UI (`F5.10`)**: Neutrální stavové značky (`SecurityStateGlyph` z výčtu `SecurityStateKind`: *zapnuto*, *vypnuto*, *částečně*, *nezjištěno*) před textem na Přehledu i v Zabezpečení, vždy ve vlastní tyrkysové barvě podle motivu (`#35B8C9` / `#0B7A8A`).
+- **WPF-UI (`F5.14`)**: Volitelná skupina *Zdraví počítače* na stránce Zabezpečení z nepovinných klíčů `status.json` (`disks`, `crashes`, `secureBoot`, `tpm`, `battery`); skrytá, pokud chybí všech 5 klíčů.
+
+### Opraveno
+- **WPF-UI**: `RefreshRelativeTimes` za běhu auditu nepřepisuje nadpis *Audit právě běží…*; chyby připnutí balíčku (`TogglePin`) již nehlásí na Přehledu *Kontrola aktualizací selhala*; změna nebo odpojení `gui.json` během načítání zruší starý běh a načte novou konfiguraci.
+- **WPF-UI**: `ProgressRing` a přepínač barvy v Nastavení respektují dynamickou barvu ovládacích prvků; nabídka *Možnosti* se zarovnává k pravému okraji tlačítka bez přesahu z okna; karty na stránce Zabezpečení jsou ve dvou nezávislých sloupcích bez prázdného místa pod kratšími kartami.
+- **Testy**: Rozšířeno na **95 xUnit testů** (regresní testy A1–A3, testy telemetrie, baterie, hranice 10 % disku, slučování procesů, `action: "audit"`, značek `SecurityStateKind` a skupiny *Zdraví počítače*).
+
 ## [0.6.1] - 2026-12-26
 
 ### Opraveno

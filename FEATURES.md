@@ -134,5 +134,10 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F5.5 | Historie | Filtry a údaje, důvod u neúspěchu, Otevřít log, Obnovit. Zopakovat jen u neúspěšné aktualizace balíčku, který je právě v seznamu | ✅ | — *(jen WPF)* |
 | F5.6 | Nastavení | Volby winget, motiv, barva, `gui.json` (vybrat, odpojit), verze aplikace | ✅ | — *(jen WPF)* |
 | F5.7 | Barva | Nový klíč `accentSource`: `"app"` (výchozí) nebo `"windows"`. Vlastní barva `#35B8C9` v tmavém a `#0B7A8A` ve světlém motivu. Červená jen pro chyby. Neutrální stavy zabezpečení zůstávají neutrální | ✅ | — *(jen WPF)* |
-| F5.8 | Telemetrie na Přehledu | Procesor (%, graf 2 min), paměť (obsazeno z celku, graf), pevné disky (volné z celku), doba běhu *(Etapa 2, v0.7.0)* | ⬜ | — *(jen WPF)* |
-| F5.9 | Audity v historii | Zápis `action: "audit"` do `audit-log.jsonl` při auditu z aplikace *(Etapa 2, v0.7.0)* | ⬜ | — *(jen WPF)* |
+| F5.8 | Telemetrie na Přehledu | Procesor (%, graf 2 min), paměť (obsazeno z celku, graf), pevné disky (volné z celku), doba běhu; jen při viditelném Přehledu, v paměti (60 vzorků), bez práv správce | ✅ | — *(jen WPF)* |
+| F5.9 | Audity v historii | Zápis `action: "audit"` do `audit-log.jsonl` při auditu z aplikace (`packageId` a `packageName` prázdné, stav, trvání) | ✅ | — *(jen WPF)* |
+| F5.10 | Značky stavů zabezpečení | Neutrální vektorové značky před textem na Přehledu i v Zabezpečení (`zapnuto`, `vypnuto`, `částečně`, `nezjištěno`) z výčtu `SecurityStateKind`, tyrkysová vždy vlastní podle motivu | ✅ | — *(jen WPF)* |
+| F5.11 | Baterie na Přehledu | Procenta a nabíjení přes `GetSystemPowerStatus` (`BatteryFlag` 128 = skrýt řádek, 255 = `nezjištěno`) | ✅ | — *(jen WPF)* |
+| F5.12 | Výstraha málo místa na disku | Pevný disk s `< 10 %` volného místa zobrazuje oranžovou ikonu a text `málo místa` (přesně `10 %` bez výstrahy) | ✅ | — *(jen WPF)* |
+| F5.13 | Top 3 procesy podle paměti | Součet `WorkingSet64` podle názvu procesu (`Process.GetProcesses`), označení `přibližně`, obnova po 10 s | ✅ | — *(jen WPF)* |
+| F5.14 | Zdraví počítače v Zabezpečení | Volitelná skupina z `disks`, `crashes`, `secureBoot`, `tpm`, `battery` v `status.json` (schema 1); skrytá, chybí-li všech 5 klíčů | ✅ | — *(jen WPF)* |
