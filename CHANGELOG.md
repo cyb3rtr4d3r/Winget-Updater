@@ -4,6 +4,17 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.7.1] - 2026-12-26
+
+### Opraveno
+- **WPF-UI**: `ApplyDynamicBrushes` v `SettingsViewModel` nově aktualizuje také klíče `ProgressBarForeground`, `ProgressRingForegroundThemeBrush`, `RadioButtonOuterEllipseCheckedStroke`, `RadioButtonOuterEllipseCheckedStrokePointerOver` a `LowSpaceWarningBrush`, takže ukazatele průběhu i přepínač barvy okamžitě odpovídají zvolenému motivu a zdroji barvy.
+- **WPF-UI**: `SystemMetricsService.ParsePowerStatus` rozlišuje nabíjení (`BatteryFlag & 8`) a prosté připojení k síti (`ACLineStatus == 1` → *„100 %, v zásuvce“*).
+- **WPF-UI**: Skupina *Zdraví počítače* zobrazuje *nezjištěno* i při `disks: null` nebo `crashes: null`, rozděluje `crashes` na dva řádky (*Restarty bez řádného vypnutí* a *Modré obrazovky*) a zpřesňuje stavy TPM (*zapnuto*, *nepřipraven*, *nenalezen*, *nezjištěno*).
+- **WPF-UI**: Odpojení `gui.json` během probíhajícího načítání (`SetConfigPathAsync(null)`) korektně resetuje `IsLoading = false`.
+- **WPF-UI**: `HomeViewModel.StopTelemetry` zahazuje `_previousCpuSample` (první hodnota po návratu nezkresluje průměr za pauzu) a při neúspěšném pozdějším čtení CPU zobrazuje *nezjištěno* místo starého čísla.
+- **WPF-UI**: Výstraha *málo místa* používá ve světlém motivu tmavší oranžovou `#9A5B00` s kontrastem ≥ 4,5 : 1 na bílém pozadí.
+- **Testy**: Rozšířeno na **100 xUnit testů** (testy pro všechny opravy revize včetně dynamických štětců, kontrastu výstrahy, baterie v zásuvce, TPM/crashes, resetu `IsLoading` a resetu CPU vzorku).
+
 ## [0.7.0] - 2026-12-26
 
 ### Přidáno
