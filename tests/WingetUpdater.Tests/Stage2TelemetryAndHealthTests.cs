@@ -174,11 +174,19 @@ public class Stage2TelemetryAndHealthTests : IDisposable
         Assert.Equal(BatteryStatusKind.Present, charging.Kind);
         Assert.Equal(84, charging.Percent);
         Assert.True(charging.IsCharging);
+        Assert.True(charging.IsPluggedIn);
+
+        var pluggedNotCharging = SystemMetricsService.ParsePowerStatus(acLineStatus: 1, batteryFlag: 1, batteryLifePercent: 100);
+        Assert.Equal(BatteryStatusKind.Present, pluggedNotCharging.Kind);
+        Assert.Equal(100, pluggedNotCharging.Percent);
+        Assert.False(pluggedNotCharging.IsCharging);
+        Assert.True(pluggedNotCharging.IsPluggedIn);
 
         var onBattery = SystemMetricsService.ParsePowerStatus(acLineStatus: 0, batteryFlag: 1, batteryLifePercent: 62);
         Assert.Equal(BatteryStatusKind.Present, onBattery.Kind);
         Assert.Equal(62, onBattery.Percent);
         Assert.False(onBattery.IsCharging);
+        Assert.False(onBattery.IsPluggedIn);
     }
 
     [Fact]
@@ -390,9 +398,157 @@ public class Stage2TelemetryAndHealthTests : IDisposable
         await vm4.RefreshAsync();
         var healthCard4 = vm4.Cards.Single(c => c.Title == "Zdraví počítače");
         Assert.Contains(healthCard4.Rows, r => r.Label == "Example SSD (1000 GB)" && r.Value == "v pořádku, opotřebení 7 %");
-        Assert.Contains(healthCard4.Rows, r => r.Label == "Pády systému (za 30 dní)" && r.Value == "2 neočekávané, 0 modré obrazovky");
+        Assert.Contains(healthCard4.Rows, r => r.Label == "Restarty bez řádného vypnutí (za 30 dní)" && r.Value == "2" && r.State == SecurityStateKind.None);
+        Assert.Contains(healthCard4.Rows, r => r.Label == "Modré obrazovky (za 30 dní)" && r.Value == "0" && r.State == SecurityStateKind.None);
         Assert.Contains(healthCard4.Rows, r => r.Label == "Secure Boot" && r.Value == "zapnuto" && r.State == SecurityStateKind.Enabled);
         Assert.Contains(healthCard4.Rows, r => r.Label == "TPM" && r.Value == "zapnuto" && r.State == SecurityStateKind.Enabled);
         Assert.Contains(healthCard4.Rows, r => r.Label == "Zdraví baterie" && r.Value == "88 %" && r.State == SecurityStateKind.None);
+    }
+
+    [Fact]
+    public async Task Rev071_Item2_BatteryPluggedInNotCharging_DisplaysVZasuvce()
+    {
+        var metrics = new StubMetricsService
+        {
+            Battery = SystemMetricsService.ParsePowerStatus(acLineStatus: 1, batteryFlag: 1, batteryLifePercent: 100)
+        };
+
+        var vm = new MainViewModel(
+            new StubWinget(),
+            new InMemorySettings(),
+            _ => { },
+            new AuditLogService(Path.Combine(_tempDir, "bat.jsonl"), Path.Combine(_tempDir, "bat-fb.jsonl")),
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { },
+            systemMetricsService: metrics);
+
+        vm.Home.StartTelemetry();
+        await vm.Home.SampleTelemetryTickAsync();
+
+        Assert.True(vm.Home.ShowBatteryRow);
+        Assert.Equal("100 %, v zásuvce", vm.Home.BatteryText);
+    }
+
+    [Fact]
+    public async Task Rev071_Item3And4_ComputerHealthNullDisksAndCrashes_AndTpmLabels()
+    {
+        var secService = new SecurityStatusService(
+            delayProvider: (_, _) => Task.CompletedTask,
+            isAdminProvider: () => false);
+
+        string partialPath = Path.Combine(_tempDir, "partial-health.json");
+        File.WriteAllText(partialPath, """
+            {
+              "schema": 1,
+              "device": "DEMO-PC",
+              "disks": null,
+              "crashes": null,
+              "secureBoot": true,
+              "tpm": {"present": true, "ready": false},
+              "battery": null
+            }
+            """);
+
+        var vm = new SecurityViewModel(secService, WriteGuiConfig(partialPath));
+        await vm.RefreshAsync();
+
+        var card = vm.Cards.Single(c => c.Title == "Zdraví počítače");
+        Assert.Contains(card.Rows, r => r.Label == "Disky" && r.Value == "nezjištěno" && r.State == SecurityStateKind.None);
+        Assert.Contains(card.Rows, r => r.Label == "Restarty bez řádného vypnutí" && r.Value == "nezjištěno" && r.State == SecurityStateKind.None);
+        Assert.Contains(card.Rows, r => r.Label == "Modré obrazovky" && r.Value == "nezjištěno" && r.State == SecurityStateKind.None);
+        Assert.Contains(card.Rows, r => r.Label == "TPM" && r.Value == "nepřipraven" && r.State == SecurityStateKind.Partial);
+        Assert.DoesNotContain(card.Rows, r => r.Label == "Zdraví baterie");
+
+        // All TPM combinations
+        Assert.Equal(("nenalezen", SecurityStateKind.Disabled), SecurityViewModel.FormatTpm(new SecurityTpmInfo { Present = false, Ready = false }));
+        Assert.Equal(("nepřipraven", SecurityStateKind.Partial), SecurityViewModel.FormatTpm(new SecurityTpmInfo { Present = true, Ready = false }));
+        Assert.Equal(("nezjištěno", SecurityStateKind.Unknown), SecurityViewModel.FormatTpm(new SecurityTpmInfo { Present = true, Ready = null }));
+        Assert.Equal(("zapnuto", SecurityStateKind.Enabled), SecurityViewModel.FormatTpm(new SecurityTpmInfo { Present = true, Ready = true }));
+    }
+
+    [Fact]
+    public async Task Rev071_Item6_StopTelemetryResetsPreviousCpu_AndFailedReadShowsNezjisteno()
+    {
+        var metrics = new StubMetricsService();
+        metrics.CpuQueue.Enqueue(new CpuTimesSample(Idle: 1000, Kernel: 2000, User: 1000));
+        metrics.CpuQueue.Enqueue(new CpuTimesSample(Idle: 1500, Kernel: 3000, User: 2000)); // 25% idle -> 75% busy
+
+        var vm = new MainViewModel(
+            new StubWinget(),
+            new InMemorySettings(),
+            _ => { },
+            new AuditLogService(Path.Combine(_tempDir, "cpu.jsonl"), Path.Combine(_tempDir, "cpu-fb.jsonl")),
+            new SecurityStatusService(isAdminProvider: () => false),
+            applyAppearanceAction: (_, _) => { },
+            systemMetricsService: metrics);
+
+        vm.Home.StartTelemetry();
+        await vm.Home.SampleTelemetryTickAsync();
+        Assert.Equal("nezjištěno", vm.Home.CpuPercentText); // 1st sample
+
+        await vm.Home.SampleTelemetryTickAsync();
+        Assert.Equal("75 %", vm.Home.CpuPercentText); // 2nd sample
+
+        // Later failed read -> must show "nezjištěno", NOT stale "75 %"
+        metrics.DefaultCpu = null;
+        await vm.Home.SampleTelemetryTickAsync();
+        Assert.Equal("nezjištěno", vm.Home.CpuPercentText);
+
+        // Stop & restart -> _previousCpuSample cleared, so 1st sample after return is "nezjištěno"
+        metrics.CpuQueue.Enqueue(new CpuTimesSample(Idle: 2000, Kernel: 4000, User: 3000));
+        metrics.CpuQueue.Enqueue(new CpuTimesSample(Idle: 2500, Kernel: 5000, User: 4000));
+        await vm.Home.SampleTelemetryTickAsync();
+        await vm.Home.SampleTelemetryTickAsync();
+        Assert.Equal("75 %", vm.Home.CpuPercentText);
+
+        vm.Home.StopTelemetry();
+        vm.Home.StartTelemetry();
+        metrics.CpuQueue.Enqueue(new CpuTimesSample(Idle: 9000, Kernel: 20000, User: 10000));
+        await vm.Home.SampleTelemetryTickAsync();
+        Assert.Equal("nezjištěno", vm.Home.CpuPercentText);
+    }
+
+    [Fact]
+    public void Rev071_Item1And7_DynamicBrushesUpdateOnThemeAndAccentChange_AndLightWarningMeetsContrast()
+    {
+        double lightWarningContrast = SettingsViewModel.ComputeContrastRatio(
+            SettingsViewModel.LightLowSpaceWarningColor,
+            Colors.White);
+        Assert.True(lightWarningContrast >= 4.5, $"Light low-space warning contrast was {lightWarningContrast:F2}");
+
+        var resources = new ResourceDictionary();
+        var winPrimary = Color.FromRgb(0xC4, 0x2B, 0x1C);
+        var winSecondary = Color.FromRgb(0xA4, 0x26, 0x2C);
+
+        SettingsViewModel.ApplyDynamicBrushes(resources, ApplicationTheme.Dark, "app");
+        AssertBrushColor(resources, "ProgressBarForeground", SettingsViewModel.DarkPrimaryAccent);
+        AssertBrushColor(resources, "ProgressRingForegroundThemeBrush", SettingsViewModel.DarkPrimaryAccent);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStroke", SettingsViewModel.DarkPrimaryAccent);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStrokePointerOver", SettingsViewModel.DarkSecondaryAccent);
+        AssertBrushColor(resources, "LowSpaceWarningBrush", SettingsViewModel.DarkLowSpaceWarningColor);
+
+        SettingsViewModel.ApplyDynamicBrushes(resources, ApplicationTheme.Light, "app");
+        AssertBrushColor(resources, "ProgressBarForeground", SettingsViewModel.LightPrimaryAccent);
+        AssertBrushColor(resources, "ProgressRingForegroundThemeBrush", SettingsViewModel.LightPrimaryAccent);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStroke", SettingsViewModel.LightPrimaryAccent);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStrokePointerOver", SettingsViewModel.LightSecondaryAccent);
+        AssertBrushColor(resources, "LowSpaceWarningBrush", SettingsViewModel.LightLowSpaceWarningColor);
+
+        SettingsViewModel.ApplyDynamicBrushes(resources, ApplicationTheme.Light, "windows", winPrimary, winSecondary);
+        AssertBrushColor(resources, "ProgressBarForeground", winPrimary);
+        AssertBrushColor(resources, "ProgressRingForegroundThemeBrush", winPrimary);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStroke", winPrimary);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStrokePointerOver", winSecondary);
+        AssertBrushColor(resources, "SecurityTurquoiseBrush", SettingsViewModel.LightPrimaryAccent);
+
+        SettingsViewModel.ApplyDynamicBrushes(resources, ApplicationTheme.Dark, "app");
+        AssertBrushColor(resources, "ProgressBarForeground", SettingsViewModel.DarkPrimaryAccent);
+        AssertBrushColor(resources, "RadioButtonOuterEllipseCheckedStroke", SettingsViewModel.DarkPrimaryAccent);
+    }
+
+    private static void AssertBrushColor(ResourceDictionary resources, string key, Color expected)
+    {
+        var brush = Assert.IsType<SolidColorBrush>(resources[key]);
+        Assert.Equal(expected, brush.Color);
     }
 }

@@ -401,6 +401,7 @@ public class NavigationRedesignTests : IDisposable
                     app.Resources["AppAccentBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
                     app.Resources["SecurityTurquoiseBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
                     app.Resources["SecurityTurquoiseOnFillBrush"] = new SolidColorBrush(Color.FromRgb(0x06, 0x20, 0x25));
+                    app.Resources["LowSpaceWarningBrush"] = new SolidColorBrush(SettingsViewModel.DarkLowSpaceWarningColor);
                 }
 
                 var audit = new InMemoryAuditLogService();
@@ -845,6 +846,37 @@ public class NavigationRedesignTests : IDisposable
 
         Assert.Equal(cfgNew, vm.ConfigFilePath);
         Assert.Equal("NEW-PC", vm.DeviceName);
+    }
+
+    [Fact]
+    public async Task Rev071_Item5_DisconnectConfigDuringInFlightRefresh_ResetsIsLoadingToFalse()
+    {
+        string statusPath = Path.Combine(_tempDir, "item5-status.json");
+        File.WriteAllText(statusPath, """{"schema": 1, "device": "DEMO-PC"}""");
+        string cfgPath = Path.Combine(_tempDir, "item5-gui.json");
+        File.WriteAllText(cfgPath, JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            taskName = @"\Example\Device audit",
+            statusFile = statusPath
+        }));
+
+        var gate = new TaskCompletionSource();
+        var service = new GatedConfigSecurityService(
+            new SecurityStatusService(delayProvider: (_, _) => Task.CompletedTask, isAdminProvider: () => false),
+            cfgPath,
+            gate.Task);
+
+        var vm = new SecurityViewModel(service, cfgPath);
+        var inFlight = vm.RefreshAsync();
+        Assert.True(vm.IsLoading);
+
+        await vm.SetConfigPathAsync(null);
+        gate.TrySetResult();
+        await inFlight;
+
+        Assert.False(vm.IsConfigured);
+        Assert.False(vm.IsLoading);
     }
 
     private sealed class FailingPinWingetService(IReadOnlyList<WingetPackage> packages) : IWingetService
