@@ -1,5 +1,14 @@
 namespace WingetUpdater.Models;
 
+public enum SecurityStateKind
+{
+    None,
+    Enabled,
+    Disabled,
+    Partial,
+    Unknown
+}
+
 public sealed record SecurityStatus
 {
     public int? Schema { get; init; }
@@ -16,6 +25,13 @@ public sealed record SecurityStatus
     public bool? Smb1 { get; init; }
     public int? OutdatedCount { get; init; }
     public int? CollectErrors { get; init; }
+
+    // Optional Computer Health fields (F5.14, schema 1)
+    public IReadOnlyList<SecurityDiskHealth>? Disks { get; init; }
+    public SecurityCrashSummary? Crashes { get; init; }
+    public bool? SecureBoot { get; init; }
+    public SecurityTpmInfo? Tpm { get; init; }
+    public SecurityBatteryHealth? Battery { get; init; }
 }
 
 public sealed record SecurityLastAttempt
@@ -69,4 +85,30 @@ public sealed record SecurityRdpInfo
 {
     public bool? Enabled { get; init; }
     public bool? Nla { get; init; }
+}
+
+public sealed record SecurityDiskHealth
+{
+    public string? Name { get; init; }
+    public double? SizeGb { get; init; }
+    public string? Health { get; init; }
+    public int? Wear { get; init; }
+}
+
+public sealed record SecurityCrashSummary
+{
+    public int? Days { get; init; }
+    public int? Unexpected { get; init; }
+    public int? Bluescreen { get; init; }
+}
+
+public sealed record SecurityTpmInfo
+{
+    public bool? Present { get; init; }
+    public bool? Ready { get; init; }
+}
+
+public sealed record SecurityBatteryHealth
+{
+    public int? HealthPct { get; init; }
 }

@@ -5,6 +5,8 @@
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
+      xmlns:models="clr-namespace:WingetUpdater.Models"
+      xmlns:controls="clr-namespace:WingetUpdater.Views.Controls"
       mc:Ignorable="d"
       Title="Přehled"
       d:DataContext="{d:DesignInstance Type=vm:HomeViewModel}">
@@ -103,6 +105,196 @@
                 </Grid>
             </Border>
 
+            <!-- Local System Telemetry Card (F5.8, F5.11, F5.12, F5.13) -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- CPU -->
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Procesor"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding CpuPercentText}"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       Margin="0,2,0,4" />
+                            <Viewbox Stretch="Fill" Height="42">
+                                <Canvas Width="200" Height="42">
+                                    <Polyline Points="{Binding CpuSparklinePoints}"
+                                              Stroke="{DynamicResource AppAccentBrush}"
+                                              StrokeThickness="2"
+                                              StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </StackPanel>
+
+                        <!-- Memory -->
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Paměť"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                                <TextBlock Text="{Binding MemoryUsedText}"
+                                           FontSize="22"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                           VerticalAlignment="Bottom" />
+                                <TextBlock Text="{Binding MemoryTotalText}"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Bottom"
+                                           Margin="5,0,0,3" />
+                            </StackPanel>
+                            <Viewbox Stretch="Fill" Height="42">
+                                <Canvas Width="200" Height="42">
+                                    <Polyline Points="{Binding MemorySparklinePoints}"
+                                              Stroke="{DynamicResource AppAccentBrush}"
+                                              StrokeThickness="2"
+                                              StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                        </StackPanel>
+
+                        <!-- Fixed Disks -->
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Disky, volné místo"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding Disks}"
+                                          Visibility="{Binding HasDisks, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:DiskSpaceInfo}">
+                                        <StackPanel Margin="0,0,0,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontWeight="SemiBold"
+                                                               FontSize="12.5"
+                                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                    <StackPanel Orientation="Horizontal"
+                                                                Visibility="{Binding IsLowSpace, Converter={StaticResource BoolToVis}}"
+                                                                VerticalAlignment="Center"
+                                                                Margin="6,0,0,0">
+                                                        <ui:SymbolIcon Symbol="Warning16" Foreground="#E89E25" FontSize="13" Margin="0,0,3,0" />
+                                                        <TextBlock Text="málo místa"
+                                                                   Foreground="#E89E25"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding FreeOfTotalText}"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="12"
+                                                           HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                            <ProgressBar Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding UsedPercent, Mode=OneWay}"
+                                                         Height="6"
+                                                         Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="nezjištěno"
+                                       Visibility="{Binding HasDisks, Converter={StaticResource InverseBoolToVis}}"
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Battery (F5.11, hidden when no battery) + Top 3 Memory Processes (F5.13) -->
+                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Margin="0,10,0,0"
+                            Padding="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Top 3 Memory Processes -->
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="Největší paměť (přibližně)"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Margin="0,0,0,4" />
+                                <ItemsControl ItemsSource="{Binding TopProcesses}"
+                                              Visibility="{Binding HasTopProcesses, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type models:TopProcessMemoryItem}">
+                                            <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="8,3"
+                                                    Margin="0,0,8,4">
+                                                <TextBlock FontSize="12">
+                                                    <Run Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                    <Run Text=" " />
+                                                    <Run Text="{Binding MemoryText, Mode=OneWay}" FontFamily="Cascadia Mono, Consolas" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                </TextBlock>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="nezjištěno"
+                                           Visibility="{Binding HasTopProcesses, Converter={StaticResource InverseBoolToVis}}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+
+                            <!-- Optional Battery Row -->
+                            <StackPanel Grid.Column="1"
+                                        Visibility="{Binding ShowBatteryRow, Converter={StaticResource BoolToVis}}"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Right">
+                                <TextBlock Text="Baterie"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           HorizontalAlignment="Right" />
+                                <TextBlock Text="{Binding BatteryText}"
+                                           FontSize="13.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                           HorizontalAlignment="Right"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <!-- Bottom Row: Compact Security (optional) + Recent Activity -->
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -133,14 +325,15 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Compact Security Card -->
+                <!-- Compact Security Card with F5.10 Status Glyphs -->
                 <Border Grid.Column="0"
                         Visibility="{Binding ShowSecurityCards, Converter={StaticResource BoolToVis}}"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
-                        Padding="18,15">
+                        Padding="18,15"
+                        VerticalAlignment="Top">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -166,8 +359,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Antivir" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding CompactAntivirusState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Grid.Column="0" Text="Antivir" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <controls:SecurityStateGlyph State="{Binding CompactAntivirusStateKind}" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding CompactAntivirusState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
                         <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
@@ -176,8 +372,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Firewall" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding CompactFirewallState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Grid.Column="0" Text="Firewall" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <controls:SecurityStateGlyph State="{Binding CompactFirewallStateKind}" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding CompactFirewallState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
                         <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
@@ -186,8 +385,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding CompactBitLockerLabel}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding CompactBitLockerState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Grid.Column="0" Text="{Binding CompactBitLockerLabel}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <controls:SecurityStateGlyph State="{Binding CompactBitLockerStateKind}" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding CompactBitLockerState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
                         <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
@@ -196,8 +398,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Vzdálená plocha" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding CompactRdpState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Grid.Column="0" Text="Vzdálená plocha" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <controls:SecurityStateGlyph State="{Binding CompactRdpStateKind}" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding CompactRdpState}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -208,7 +413,8 @@
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
-                        Padding="18,15">
+                        Padding="18,15"
+                        VerticalAlignment="Top">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>

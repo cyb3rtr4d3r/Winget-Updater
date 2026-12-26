@@ -37,7 +37,11 @@
                                 Visibility="{Binding IsAnyWorkRunning, Converter={StaticResource BoolToVis}}"
                                 VerticalAlignment="Center"
                                 Margin="0,0,10,0">
-                        <ui:ProgressRing Width="14" Height="14" IsIndeterminate="True" Margin="0,0,6,0" />
+                        <ui:ProgressRing Width="14"
+                                         Height="14"
+                                         IsIndeterminate="True"
+                                         Foreground="{DynamicResource AppAccentBrush}"
+                                         Margin="0,0,6,0" />
                         <TextBlock Text="Probíhá operace"
                                    FontSize="11.5"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"

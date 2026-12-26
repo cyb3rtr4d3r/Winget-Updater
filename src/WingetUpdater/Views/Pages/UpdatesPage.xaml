@@ -59,7 +59,7 @@
 
                     <Popup x:Name="OptionsPopup"
                            PlacementTarget="{Binding ElementName=OptionsButton}"
-                           Placement="Bottom"
+                           Placement="Custom"
                            IsOpen="{Binding IsOptionsPopupOpen, Mode=TwoWay}"
                            StaysOpen="False"
                            AllowsTransparency="True">
@@ -393,6 +393,7 @@
                                     <ui:ProgressRing Width="16"
                                                      Height="16"
                                                      IsIndeterminate="True"
+                                                     Foreground="{DynamicResource AppAccentBrush}"
                                                      Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
                                                      Margin="0,0,8,0" />
                                     <Border Background="{Binding Status, Converter={StaticResource StatusToBrush}}"

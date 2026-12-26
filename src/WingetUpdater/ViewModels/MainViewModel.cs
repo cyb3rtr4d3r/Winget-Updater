@@ -32,7 +32,8 @@ public sealed partial class MainViewModel : ObservableObject
         IAuditLogService? auditLogService = null,
         ISecurityStatusService? securityStatusService = null,
         Action<Wpf.Ui.Appearance.ApplicationTheme, string>? applyAppearanceAction = null,
-        Func<DateTimeOffset>? utcNowProvider = null)
+        Func<DateTimeOffset>? utcNowProvider = null,
+        ISystemMetricsService? systemMetricsService = null)
     {
         _wingetService = wingetService;
         _settingsStore = new AppSettingsStore(settingsService ?? new SettingsService());
@@ -51,10 +52,19 @@ public sealed partial class MainViewModel : ObservableObject
             }
         };
 
+        History = new HistoryViewModel(
+            _auditLogService,
+            IsPackageAvailable,
+            RetryPackageByIdAsync,
+            msg => StatusMessage = msg,
+            () => IsBusy);
+
         Security = new SecurityViewModel(
             securityStatusService ?? new SecurityStatusService(),
             _settingsStore.Current.SecurityAgentConfig,
-            OnSecurityConfigPathChanged);
+            OnSecurityConfigPathChanged,
+            auditLogService: _auditLogService,
+            onAuditRecorded: () => History.Refresh());
         Security.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SecurityViewModel.IsConfigured))
@@ -67,13 +77,6 @@ public sealed partial class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsAnyWorkRunning));
             }
         };
-
-        History = new HistoryViewModel(
-            _auditLogService,
-            IsPackageAvailable,
-            RetryPackageByIdAsync,
-            msg => StatusMessage = msg,
-            () => IsBusy);
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
@@ -92,7 +95,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         ApplySort();
 
-        Home = new HomeViewModel(this, Security, History, utcNowProvider: _utcNowProvider);
+        Home = new HomeViewModel(
+            this,
+            Security,
+            History,
+            utcNowProvider: _utcNowProvider,
+            metricsService: systemMetricsService);
         History.Refresh();
     }
 
@@ -209,6 +217,10 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEmptyState))]
     private string? _errorBannerMessage;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyState))]
+    private string? _refreshErrorMessage;
+
     public bool IsDarkTheme => Settings.IsDarkTheme;
 
     [ObservableProperty]
@@ -322,7 +334,7 @@ public sealed partial class MainViewModel : ObservableObject
         && LastCheckedUtc is not null
         && !WasLastRefreshCancelled
         && TotalCount == 0
-        && string.IsNullOrWhiteSpace(ErrorBannerMessage);
+        && string.IsNullOrWhiteSpace(RefreshErrorMessage);
 
     public string UpgradeButtonText
     {
@@ -572,6 +584,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsLoading = true;
         ErrorBannerMessage = null;
+        RefreshErrorMessage = null;
         WasLastRefreshCancelled = false;
         HasSummary = false;
         SucceededCount = 0;
@@ -618,6 +631,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             ErrorBannerMessage = ex.Message;
+            RefreshErrorMessage = ex.Message;
             StatusMessage = "Chyba při načítání seznamu aktualizací.";
             AppendLog($"CHYBA: {ex.Message}");
         }

@@ -1,0 +1,102 @@
+<UserControl x:Class="WingetUpdater.Views.Controls.SecurityStateGlyph"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:WingetUpdater.Models"
+             x:Name="Root"
+             Width="14"
+             Height="14"
+             VerticalAlignment="Center"
+             Focusable="False">
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State, ElementName=Root}" Value="{x:Static models:SecurityStateKind.None}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+
+    <Grid Width="14" Height="14">
+        <!-- Enabled: filled turquoise circle with checkmark -->
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Root}" Value="{x:Static models:SecurityStateKind.Enabled}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Ellipse Fill="{DynamicResource SecurityTurquoiseBrush}" />
+            <Path Data="M 3.5,7.2 L 6.0,9.7 L 10.6,4.5"
+                  Stroke="{DynamicResource SecurityTurquoiseOnFillBrush}"
+                  StrokeThickness="1.7"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round" />
+        </Grid>
+
+        <!-- Disabled: neutral gray empty ring -->
+        <Ellipse Stroke="#8A98A0"
+                 StrokeThickness="1.6"
+                 Fill="Transparent">
+            <Ellipse.Style>
+                <Style TargetType="Ellipse">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Root}" Value="{x:Static models:SecurityStateKind.Disabled}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Ellipse.Style>
+        </Ellipse>
+
+        <!-- Partial: circle half-filled with turquoise -->
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Root}" Value="{x:Static models:SecurityStateKind.Partial}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Ellipse Stroke="{DynamicResource SecurityTurquoiseBrush}"
+                     StrokeThickness="1.5"
+                     Fill="Transparent" />
+            <Path Data="M 7,1 A 6,6 0 0 0 7,13 Z"
+                  Fill="{DynamicResource SecurityTurquoiseBrush}" />
+        </Grid>
+
+        <!-- Unknown: neutral gray question mark -->
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Root}" Value="{x:Static models:SecurityStateKind.Unknown}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Ellipse Stroke="#8A98A0"
+                     StrokeThickness="1.2"
+                     Fill="Transparent" />
+            <TextBlock Text="?"
+                       Foreground="#8A98A0"
+                       FontSize="10"
+                       FontWeight="Bold"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Margin="0,-1,0,0" />
+        </Grid>
+    </Grid>
+</UserControl>

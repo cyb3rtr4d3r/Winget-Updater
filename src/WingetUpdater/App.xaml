@@ -14,6 +14,10 @@
             <converters:BoolToVisibilityConverter x:Key="BoolToVis" />
             <converters:BoolToVisibilityConverter x:Key="InverseBoolToVis" Invert="True" />
             <converters:StatusToBrushConverter x:Key="StatusToBrush" />
+
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#35B8C9" />
+            <SolidColorBrush x:Key="SecurityTurquoiseBrush" Color="#35B8C9" />
+            <SolidColorBrush x:Key="SecurityTurquoiseOnFillBrush" Color="#062025" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -1,17 +1,34 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WingetUpdater.Models;
+using WingetUpdater.Services;
 
 namespace WingetUpdater.ViewModels;
 
 public sealed partial class HomeViewModel : ObservableObject
 {
+    public const int MaxTelemetrySamples = 60;
+    public const double SparklineWidth = 200.0;
+    public const double SparklineHeight = 42.0;
+
     private readonly MainViewModel _main;
     private readonly SecurityViewModel _security;
     private readonly HistoryViewModel _history;
+    private readonly ISystemMetricsService _metricsService;
     private readonly Func<string> _machineNameProvider;
     private readonly Func<string> _osCaptionProvider;
     private readonly Func<DateTimeOffset> _utcNowProvider;
+
+    private readonly Queue<double> _cpuSamples = new();
+    private readonly Queue<double> _memorySamples = new();
+    private CpuTimesSample? _previousCpuSample;
+    private int _telemetryTickCount;
+    private bool _isSamplingTelemetry;
 
     public HomeViewModel(
         MainViewModel main,
@@ -19,11 +36,13 @@ public sealed partial class HomeViewModel : ObservableObject
         HistoryViewModel history,
         Func<string>? machineNameProvider = null,
         Func<string>? osCaptionProvider = null,
-        Func<DateTimeOffset>? utcNowProvider = null)
+        Func<DateTimeOffset>? utcNowProvider = null,
+        ISystemMetricsService? metricsService = null)
     {
         _main = main;
         _security = security;
         _history = history;
+        _metricsService = metricsService ?? new SystemMetricsService();
         _machineNameProvider = machineNameProvider ?? (() => Environment.MachineName);
         _osCaptionProvider = osCaptionProvider ?? ResolveLocalOsSummary;
         _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
@@ -38,10 +57,19 @@ public sealed partial class HomeViewModel : ObservableObject
             ? _security.DeviceName
             : _machineNameProvider();
 
-    public string SystemSummary =>
-        _security.HasLoadedFacts && !string.Equals(_security.OsSummaryText, "nezjištěno", StringComparison.Ordinal)
-            ? _security.OsSummaryText
-            : _osCaptionProvider();
+    public string SystemSummary
+    {
+        get
+        {
+            string baseOs = _security.HasLoadedFacts && !string.Equals(_security.OsSummaryText, "nezjištěno", StringComparison.Ordinal)
+                ? _security.OsSummaryText
+                : _osCaptionProvider();
+
+            return !string.IsNullOrWhiteSpace(UptimeText) && !string.Equals(UptimeText, "nezjištěno", StringComparison.Ordinal)
+                ? $"{baseOs}. Běží {UptimeText}."
+                : baseOs;
+        }
+    }
 
     public bool ShowSecurityCards => _security.IsConfigured;
 
@@ -59,7 +87,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 return _main.ProgressLabel;
             }
 
-            if (!string.IsNullOrWhiteSpace(_main.ErrorBannerMessage))
+            if (!string.IsNullOrWhiteSpace(_main.RefreshErrorMessage))
             {
                 return "Kontrola aktualizací selhala";
             }
@@ -94,9 +122,9 @@ public sealed partial class HomeViewModel : ObservableObject
                 return "Načítám dostupné aktualizace přes winget…";
             }
 
-            if (!string.IsNullOrWhiteSpace(_main.ErrorBannerMessage))
+            if (!string.IsNullOrWhiteSpace(_main.RefreshErrorMessage))
             {
-                return _main.ErrorBannerMessage;
+                return _main.RefreshErrorMessage;
             }
 
             if (_main.WasLastRefreshCancelled)
@@ -108,7 +136,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 ? $"Zkontrolováno {SecurityViewModel.FormatAge(checkedAt, _utcNowProvider())}."
                 : "Ještě nezkontrolováno.";
 
-            var remaining = _main.Packages.Where(p => p.Status != Models.PackageUpgradeStatus.Succeeded).ToList();
+            var remaining = _main.Packages.Where(p => p.Status != PackageUpgradeStatus.Succeeded).ToList();
             if (remaining.Count == 0)
             {
                 return checkedPart;
@@ -128,7 +156,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool CanUpgradeAllFromHome =>
         !_main.IsLoading
         && !_main.IsUpdating
-        && _main.Packages.Any(p => !p.IsPinned && p.Status != Models.PackageUpgradeStatus.Succeeded);
+        && _main.Packages.Any(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded);
 
     public string AuditHeadline => _security.AuditHeadlineText;
 
@@ -137,14 +165,227 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool CanRunAuditFromHome => _security.CanRunAudit;
 
     public string CompactAntivirusState => _security.CompactAntivirusState;
+    public SecurityStateKind CompactAntivirusStateKind => _security.CompactAntivirusStateKind;
     public string CompactFirewallState => _security.CompactFirewallState;
+    public SecurityStateKind CompactFirewallStateKind => _security.CompactFirewallStateKind;
     public string CompactBitLockerLabel => _security.CompactBitLockerLabel;
     public string CompactBitLockerState => _security.CompactBitLockerState;
+    public SecurityStateKind CompactBitLockerStateKind => _security.CompactBitLockerStateKind;
     public string CompactRdpState => _security.CompactRdpState;
+    public SecurityStateKind CompactRdpStateKind => _security.CompactRdpStateKind;
 
     public IReadOnlyList<AuditLogItemViewModel> RecentHistory => _history.RecentEntries;
 
     public bool HasRecentHistory => RecentHistory.Count > 0;
+
+    // --- Stage 2 Telemetry (F5.8, F5.11, F5.12, F5.13) ---
+    [ObservableProperty]
+    private bool _isTelemetryActive;
+
+    [ObservableProperty]
+    private string _cpuPercentText = "nezjištěno";
+
+    [ObservableProperty]
+    private PointCollection _cpuSparklinePoints = new();
+
+    [ObservableProperty]
+    private string _memoryUsedText = "nezjištěno";
+
+    [ObservableProperty]
+    private string _memoryTotalText = string.Empty;
+
+    [ObservableProperty]
+    private PointCollection _memorySparklinePoints = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SystemSummary))]
+    private string _uptimeText = string.Empty;
+
+    [ObservableProperty]
+    private bool _showBatteryRow;
+
+    [ObservableProperty]
+    private string _batteryText = "nezjištěno";
+
+    public ObservableCollection<DiskSpaceInfo> Disks { get; } = [];
+
+    [ObservableProperty]
+    private bool _hasDisks;
+
+    public ObservableCollection<TopProcessMemoryItem> TopProcesses { get; } = [];
+
+    [ObservableProperty]
+    private bool _hasTopProcesses;
+
+    public IReadOnlyList<double> CpuSampleHistory => _cpuSamples.ToList();
+
+    public IReadOnlyList<double> MemorySampleHistory => _memorySamples.ToList();
+
+    public void StartTelemetry()
+    {
+        if (IsTelemetryActive)
+        {
+            return;
+        }
+
+        IsTelemetryActive = true;
+        _telemetryTickCount = 0;
+    }
+
+    public void StopTelemetry()
+    {
+        IsTelemetryActive = false;
+    }
+
+    public async Task SampleTelemetryTickAsync(bool forceDisks = false, bool forceProcesses = false)
+    {
+        if (!IsTelemetryActive || _isSamplingTelemetry)
+        {
+            return;
+        }
+
+        _isSamplingTelemetry = true;
+        try
+        {
+            bool readDisks = forceDisks || _telemetryTickCount == 0 || _telemetryTickCount % 30 == 0;
+            bool readProcesses = forceProcesses || _telemetryTickCount == 0 || _telemetryTickCount % 5 == 0;
+            _telemetryTickCount++;
+
+            var previousCpu = _previousCpuSample;
+
+            var snapshot = await Task.Run(() =>
+            {
+                var cpuSample = _metricsService.ReadCpuTimes();
+                double? cpuPercent = previousCpu.HasValue && cpuSample.HasValue
+                    ? SystemMetricsService.ComputeCpuPercent(previousCpu.Value, cpuSample.Value)
+                    : null;
+
+                var memory = _metricsService.ReadMemory();
+                var uptime = _metricsService.ReadUptime();
+                var battery = _metricsService.ReadBattery();
+                IReadOnlyList<DiskSpaceInfo>? disks = readDisks ? _metricsService.ReadFixedDisks() : null;
+                IReadOnlyList<TopProcessMemoryItem>? topProcs = readProcesses ? _metricsService.ReadTopMemoryProcesses(3) : null;
+
+                return (cpuSample, cpuPercent, memory, uptime, battery, disks, topProcs);
+            });
+
+            if (!IsTelemetryActive)
+            {
+                return;
+            }
+
+            _previousCpuSample = snapshot.cpuSample;
+
+            if (snapshot.cpuPercent is double cpuPct)
+            {
+                CpuPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(cpuPct):0} %");
+                EnqueueCapped(_cpuSamples, cpuPct);
+                CpuSparklinePoints = BuildSparklinePoints(_cpuSamples.ToList(), SparklineWidth, SparklineHeight);
+            }
+            else if (_cpuSamples.Count == 0)
+            {
+                CpuPercentText = "nezjištěno";
+            }
+
+            if (snapshot.memory is { } mem)
+            {
+                var (usedGb, totalGb) = SystemMetricsService.FormatMemoryGb(mem);
+                MemoryUsedText = usedGb;
+                MemoryTotalText = totalGb;
+                EnqueueCapped(_memorySamples, mem.UsedPercent);
+                MemorySparklinePoints = BuildSparklinePoints(_memorySamples.ToList(), SparklineWidth, SparklineHeight);
+            }
+            else
+            {
+                MemoryUsedText = "nezjištěno";
+                MemoryTotalText = string.Empty;
+            }
+
+            UptimeText = SystemMetricsService.FormatUptime(snapshot.uptime);
+
+            switch (snapshot.battery.Kind)
+            {
+                case BatteryStatusKind.NoBattery:
+                    ShowBatteryRow = false;
+                    BatteryText = string.Empty;
+                    break;
+                case BatteryStatusKind.Unknown:
+                    ShowBatteryRow = true;
+                    BatteryText = "nezjištěno";
+                    break;
+                case BatteryStatusKind.Present:
+                    ShowBatteryRow = true;
+                    BatteryText = snapshot.battery.IsCharging
+                        ? $"{snapshot.battery.Percent} %, nabíjí se"
+                        : $"{snapshot.battery.Percent} %";
+                    break;
+            }
+
+            if (snapshot.disks is not null)
+            {
+                Disks.Clear();
+                foreach (var d in snapshot.disks)
+                {
+                    Disks.Add(d);
+                }
+                HasDisks = Disks.Count > 0;
+            }
+
+            if (snapshot.topProcs is not null)
+            {
+                TopProcesses.Clear();
+                foreach (var p in snapshot.topProcs)
+                {
+                    TopProcesses.Add(p);
+                }
+                HasTopProcesses = TopProcesses.Count > 0;
+            }
+        }
+        finally
+        {
+            _isSamplingTelemetry = false;
+        }
+    }
+
+    public static PointCollection BuildSparklinePoints(IReadOnlyList<double> samples, double width, double height)
+    {
+        var points = new PointCollection();
+        if (samples.Count == 0 || width <= 0 || height <= 0)
+        {
+            return points;
+        }
+
+        const double padY = 3.0;
+        double usableH = Math.Max(1.0, height - 2 * padY);
+
+        if (samples.Count == 1)
+        {
+            double y = padY + usableH * (1.0 - Math.Clamp(samples[0], 0.0, 100.0) / 100.0);
+            points.Add(new Point(0, y));
+            points.Add(new Point(width, y));
+            return points;
+        }
+
+        double stepX = width / (samples.Count - 1);
+        for (int i = 0; i < samples.Count; i++)
+        {
+            double x = i * stepX;
+            double pct = Math.Clamp(samples[i], 0.0, 100.0);
+            double y = padY + usableH * (1.0 - pct / 100.0);
+            points.Add(new Point(x, y));
+        }
+
+        return points;
+    }
+
+    private static void EnqueueCapped(Queue<double> queue, double value)
+    {
+        queue.Enqueue(value);
+        while (queue.Count > MaxTelemetrySamples)
+        {
+            queue.Dequeue();
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanUpgradeAllFromHome))]
     private async Task UpgradeAllFromHomeAsync()
@@ -186,7 +427,7 @@ public sealed partial class HomeViewModel : ObservableObject
             or nameof(MainViewModel.IsUpdating)
             or nameof(MainViewModel.ProgressLabel)
             or nameof(MainViewModel.LastCheckedUtc)
-            or nameof(MainViewModel.ErrorBannerMessage)
+            or nameof(MainViewModel.RefreshErrorMessage)
             or nameof(MainViewModel.WasLastRefreshCancelled))
         {
             OnPropertyChanged(nameof(UpdatesHeadline));
@@ -205,10 +446,14 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(AuditSubtext));
         OnPropertyChanged(nameof(CanRunAuditFromHome));
         OnPropertyChanged(nameof(CompactAntivirusState));
+        OnPropertyChanged(nameof(CompactAntivirusStateKind));
         OnPropertyChanged(nameof(CompactFirewallState));
+        OnPropertyChanged(nameof(CompactFirewallStateKind));
         OnPropertyChanged(nameof(CompactBitLockerLabel));
         OnPropertyChanged(nameof(CompactBitLockerState));
+        OnPropertyChanged(nameof(CompactBitLockerStateKind));
         OnPropertyChanged(nameof(CompactRdpState));
+        OnPropertyChanged(nameof(CompactRdpStateKind));
         RunAuditFromHomeCommand.NotifyCanExecuteChanged();
     }
 

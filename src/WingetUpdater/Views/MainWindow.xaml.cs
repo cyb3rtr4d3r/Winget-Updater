@@ -19,6 +19,7 @@ public partial class MainWindow : FluentWindow
     private readonly MainViewModel _viewModel;
     private readonly AppPageProvider _pageProvider;
     private readonly DispatcherTimer _relativeTimeTimer;
+    private readonly DispatcherTimer _telemetryTimer;
     private bool _isHomePageActive = true;
     private bool _isWatchingSystemTheme;
 
@@ -57,6 +58,18 @@ public partial class MainWindow : FluentWindow
             if (_isHomePageActive && WindowState != WindowState.Minimized)
             {
                 _viewModel.Home.RefreshRelativeTimes();
+            }
+        };
+
+        _telemetryTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(2)
+        };
+        _telemetryTimer.Tick += async (_, _) =>
+        {
+            if (_isHomePageActive && WindowState != WindowState.Minimized)
+            {
+                await _viewModel.Home.SampleTelemetryTickAsync();
             }
         };
 
@@ -159,10 +172,29 @@ public partial class MainWindow : FluentWindow
         UpdatePaneResponsiveness(ActualWidth);
         RootNavigation.Navigate(typeof(HomePage));
         _relativeTimeTimer.Start();
+        StartHomeTelemetry();
 
         // Load Security concurrently without ever delaying the Updates refresh.
         _ = LoadSecuritySafelyAsync();
         await _viewModel.RefreshAsync();
+    }
+
+    private void StartHomeTelemetry()
+    {
+        if (WindowState == WindowState.Minimized || !_isHomePageActive)
+        {
+            return;
+        }
+
+        _viewModel.Home.StartTelemetry();
+        _telemetryTimer.Start();
+        _ = _viewModel.Home.SampleTelemetryTickAsync(forceDisks: true, forceProcesses: true);
+    }
+
+    private void StopHomeTelemetry()
+    {
+        _telemetryTimer.Stop();
+        _viewModel.Home.StopTelemetry();
     }
 
     private void UpdateSystemThemeWatch(bool followSystem)
@@ -189,11 +221,13 @@ public partial class MainWindow : FluentWindow
         if (WindowState == WindowState.Minimized)
         {
             _relativeTimeTimer.Stop();
+            StopHomeTelemetry();
         }
         else if (_isHomePageActive)
         {
             _viewModel.Home.RefreshRelativeTimes();
             _relativeTimeTimer.Start();
+            StartHomeTelemetry();
         }
     }
 
@@ -222,11 +256,13 @@ public partial class MainWindow : FluentWindow
             if (WindowState != WindowState.Minimized)
             {
                 _relativeTimeTimer.Start();
+                StartHomeTelemetry();
             }
         }
         else
         {
             _relativeTimeTimer.Stop();
+            StopHomeTelemetry();
         }
 
         if (args.Page is SecurityPage)
@@ -242,6 +278,7 @@ public partial class MainWindow : FluentWindow
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         _relativeTimeTimer.Stop();
+        StopHomeTelemetry();
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
         _viewModel.Settings.FollowSystemThemeChanged -= UpdateSystemThemeWatch;
         if (_isWatchingSystemTheme)

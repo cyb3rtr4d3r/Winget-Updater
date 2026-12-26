@@ -41,10 +41,24 @@ public sealed partial class AuditLogItemViewModel : ObservableObject
         "upgrade" => "Aktualizace",
         "pin" => "Připnutí",
         "unpin" => "Odepnutí",
+        "audit" => "Audit",
         _ => Entry.Action
     };
 
-    public string PackageName => string.IsNullOrWhiteSpace(Entry.PackageName) ? Entry.PackageId : Entry.PackageName;
+    public string PackageName
+    {
+        get
+        {
+            if (string.Equals(Entry.Action, "audit", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(Entry.PackageName)
+                && string.IsNullOrWhiteSpace(Entry.PackageId))
+            {
+                return "Audit zařízení";
+            }
+
+            return string.IsNullOrWhiteSpace(Entry.PackageName) ? Entry.PackageId : Entry.PackageName;
+        }
+    }
 
     public string PackageId => Entry.PackageId;
 

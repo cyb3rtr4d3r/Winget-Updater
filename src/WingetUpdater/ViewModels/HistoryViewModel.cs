@@ -14,6 +14,7 @@ public sealed partial class HistoryViewModel : ObservableObject
     private readonly Func<string, Task> _retryPackageAsync;
     private readonly Func<bool> _isBusy;
     private readonly Action<string> _reportStatus;
+    private readonly object _entriesLock = new();
 
     public HistoryViewModel(
         IAuditLogService auditLogService,
@@ -28,6 +29,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         _reportStatus = reportStatus ?? (_ => { });
         _isBusy = isBusy ?? (() => false);
 
+        BindingOperations.EnableCollectionSynchronization(Entries, _entriesLock);
         FilteredView = CollectionViewSource.GetDefaultView(Entries);
         FilteredView.Filter = FilterEntry;
     }
@@ -100,19 +102,42 @@ public sealed partial class HistoryViewModel : ObservableObject
     public void Refresh()
     {
         var entries = _auditLogService.ReadEntries();
-        Entries.Clear();
-        foreach (var entry in entries)
+        lock (_entriesLock)
         {
-            bool canRetry = ComputeCanRetry(entry.Action, entry.Status, entry.PackageId);
-            Entries.Add(new AuditLogItemViewModel(entry, canRetry));
+            Entries.Clear();
+            foreach (var entry in entries)
+            {
+                bool canRetry = ComputeCanRetry(entry.Action, entry.Status, entry.PackageId);
+                Entries.Add(new AuditLogItemViewModel(entry, canRetry));
+            }
         }
 
-        FilteredView.Refresh();
+        RefreshViewSafely();
         OnPropertyChanged(nameof(TotalCount));
-        OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(AuditLogFilePath));
         OnPropertyChanged(nameof(RecentEntries));
         RetryEntryCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RefreshViewSafely()
+    {
+        if (FilteredView is System.Windows.Threading.DispatcherObject dispatcherObject
+            && !dispatcherObject.CheckAccess())
+        {
+            if (!dispatcherObject.Dispatcher.HasShutdownStarted
+                && !dispatcherObject.Dispatcher.HasShutdownFinished)
+            {
+                dispatcherObject.Dispatcher.BeginInvoke(() =>
+                {
+                    FilteredView.Refresh();
+                    OnPropertyChanged(nameof(IsEmpty));
+                });
+            }
+            return;
+        }
+
+        FilteredView.Refresh();
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     public void RefreshRetryAvailability()

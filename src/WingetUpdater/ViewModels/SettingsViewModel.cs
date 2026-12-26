@@ -161,13 +161,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    public static Color GetSecurityTurquoiseColor(ApplicationTheme theme) =>
+        theme == ApplicationTheme.Light ? LightPrimaryAccent : DarkPrimaryAccent;
+
     public static void ApplyAppearanceDefault(ApplicationTheme theme, string accentSource)
     {
         ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: false);
 
+        Color secTurquoise = GetSecurityTurquoiseColor(theme);
+        Color secOnFill = theme == ApplicationTheme.Light
+            ? Colors.White
+            : Color.FromRgb(0x06, 0x20, 0x25);
+
         if (string.Equals(accentSource, "windows", StringComparison.OrdinalIgnoreCase))
         {
             ApplicationAccentColorManager.ApplySystemAccent();
+            UpdateDynamicBrushes(
+                ApplicationAccentColorManager.PrimaryAccent,
+                secTurquoise,
+                secOnFill);
             return;
         }
 
@@ -178,6 +190,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 LightPrimaryAccent,
                 LightSecondaryAccent,
                 LightTertiaryAccent);
+            UpdateDynamicBrushes(LightPrimaryAccent, secTurquoise, secOnFill);
         }
         else
         {
@@ -186,7 +199,31 @@ public sealed partial class SettingsViewModel : ObservableObject
                 DarkPrimaryAccent,
                 DarkSecondaryAccent,
                 DarkTertiaryAccent);
+            UpdateDynamicBrushes(DarkPrimaryAccent, secTurquoise, secOnFill);
         }
+    }
+
+    private static void UpdateDynamicBrushes(
+        Color primary,
+        Color securityTurquoise,
+        Color securityOnFill)
+    {
+        var resources = System.Windows.Application.Current?.Resources;
+        if (resources is null)
+        {
+            return;
+        }
+
+        static SolidColorBrush Frozen(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        resources["AppAccentBrush"] = Frozen(primary);
+        resources["SecurityTurquoiseBrush"] = Frozen(securityTurquoise);
+        resources["SecurityTurquoiseOnFillBrush"] = Frozen(securityOnFill);
     }
 
     public static double ComputeContrastRatio(Color foreground, Color background)
