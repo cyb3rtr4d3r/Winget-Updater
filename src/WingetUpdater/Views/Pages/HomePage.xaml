@@ -133,14 +133,7 @@
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                        Margin="0,2,0,4" />
-                            <Viewbox Stretch="Fill" Height="42">
-                                <Canvas Width="200" Height="42">
-                                    <Polyline Points="{Binding CpuSparklinePoints}"
-                                              Stroke="{DynamicResource AppAccentBrush}"
-                                              StrokeThickness="2"
-                                              StrokeLineJoin="Round" />
-                                </Canvas>
-                            </Viewbox>
+                            <controls:MetricSparkline Samples="{Binding CpuSampleHistory}" />
                         </StackPanel>
 
                         <!-- Memory -->
@@ -161,14 +154,7 @@
                                            VerticalAlignment="Bottom"
                                            Margin="5,0,0,3" />
                             </StackPanel>
-                            <Viewbox Stretch="Fill" Height="42">
-                                <Canvas Width="200" Height="42">
-                                    <Polyline Points="{Binding MemorySparklinePoints}"
-                                              Stroke="{DynamicResource AppAccentBrush}"
-                                              StrokeThickness="2"
-                                              StrokeLineJoin="Round" />
-                                </Canvas>
-                            </Viewbox>
+                            <controls:MetricSparkline Samples="{Binding MemorySampleHistory}" />
                         </StackPanel>
 
                         <!-- Fixed Disks -->
@@ -292,6 +278,100 @@
                             </StackPanel>
                         </Grid>
                     </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Backup Card (F7.6, F7.7) -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,16"
+                    Visibility="{Binding ShowBackupCard, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Zálohování"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding BackupToolName}"
+                                   Visibility="{Binding IsBackupAuto, Converter={StaticResource BoolToVis}}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- External backup mode -->
+                    <TextBlock Text="Zálohuje se mimo tento počítač"
+                               Visibility="{Binding IsBackupExternal, Converter={StaticResource BoolToVis}}"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                    <!-- Auto mode: jobs list or unavailable reason -->
+                    <StackPanel Visibility="{Binding IsBackupAuto, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl ItemsSource="{Binding BackupJobs}"
+                                      Visibility="{Binding HasBackupJobs, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BackupJobDisplayItem}">
+                                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="0,6">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding JobName}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,0,12,0" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding LastRunResultText}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            </Grid>
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       Margin="0,2,0,0">
+                                                <Run Text="Poslední dokončená: " />
+                                                <Run Text="{Binding LastCompletedText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding WarningDetail}"
+                                                       ToolTip="{Binding WarningDetailTooltip}"
+                                                       Visibility="{Binding HasWarningDetail, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource LowSpaceWarningBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding BackupUnavailableText}"
+                                   Visibility="{Binding HasBackupJobs, Converter={StaticResource InverseBoolToVis}}"
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+
+                        <TextBlock Text="{Binding BackupNoteText}"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,8,0,0" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

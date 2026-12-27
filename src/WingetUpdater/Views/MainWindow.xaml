@@ -7,7 +7,7 @@
                  xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
                  xmlns:pages="clr-namespace:WingetUpdater.Views.Pages"
                  mc:Ignorable="d"
-                 Title="Winget-Updater"
+                 Title="{Binding WindowTitle}"
                  Icon="pack://application:,,,/Assets/app.ico"
                  Width="1080"
                  Height="740"
@@ -31,6 +31,28 @@
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.png" Width="20" Height="20" />
             </ui:TitleBar.Icon>
+            <ui:TitleBar.Header>
+                <Grid Margin="6,0,12,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="·"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               FontSize="12.5"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding ComputerName}"
+                               ToolTip="{Binding ComputerName}"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal"
@@ -99,9 +121,23 @@
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
 
+                <ui:NavigationViewItem Content="Nálezy"
+                                       TargetPageType="{x:Type pages:FindingsPage}"
+                                       ToolTip="Nálezy (Ctrl+4)"
+                                       AutomationProperties.Name="Nálezy">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Alert24" />
+                    </ui:NavigationViewItem.Icon>
+                    <ui:NavigationViewItem.InfoBadge>
+                        <ui:InfoBadge Value="{Binding Findings.FindingsCount, Mode=OneWay}"
+                                      Severity="Caution"
+                                      Visibility="{Binding Findings.HasFindingsBadge, Converter={StaticResource BoolToVis}}" />
+                    </ui:NavigationViewItem.InfoBadge>
+                </ui:NavigationViewItem>
+
                 <ui:NavigationViewItem Content="Historie"
                                        TargetPageType="{x:Type pages:HistoryPage}"
-                                       ToolTip="Historie (Ctrl+4)"
+                                       ToolTip="Historie (Ctrl+5)"
                                        AutomationProperties.Name="Historie">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="History24" />
@@ -116,6 +152,15 @@
                                        AutomationProperties.Name="Nastavení">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Settings24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
+                <ui:NavigationViewItem Content="O aplikaci"
+                                       TargetPageType="{x:Type pages:AboutPage}"
+                                       ToolTip="O aplikaci"
+                                       AutomationProperties.Name="O aplikaci">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Info24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
             </ui:NavigationView.FooterMenuItems>

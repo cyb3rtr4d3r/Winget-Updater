@@ -16,10 +16,7 @@ public sealed class AppSettingsStore
     {
         _settingsService = settingsService;
         var loaded = _settingsService.Load();
-        _current = loaded with
-        {
-            AccentSource = AppSettings.NormalizeAccentSource(loaded.AccentSource)
-        };
+        _current = Normalize(loaded);
     }
 
     public AppSettings Current
@@ -39,14 +36,18 @@ public sealed class AppSettingsStore
         lock (_sync)
         {
             var next = updater(_current);
-            updated = next with
-            {
-                AccentSource = AppSettings.NormalizeAccentSource(next.AccentSource)
-            };
+            updated = Normalize(next);
             _current = updated;
             _settingsService.Save(updated);
         }
 
         return updated;
     }
+
+    private static AppSettings Normalize(AppSettings s) => s with
+    {
+        AccentSource = AppSettings.NormalizeAccentSource(s.AccentSource),
+        BackupMode = AppSettings.NormalizeBackupMode(s.BackupMode),
+        BackupMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(s.BackupMaxAgeDays)
+    };
 }

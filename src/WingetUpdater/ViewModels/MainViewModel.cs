@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows;
@@ -33,10 +34,12 @@ public sealed partial class MainViewModel : ObservableObject
         ISecurityStatusService? securityStatusService = null,
         Action<Wpf.Ui.Appearance.ApplicationTheme, string>? applyAppearanceAction = null,
         Func<DateTimeOffset>? utcNowProvider = null,
-        ISystemMetricsService? systemMetricsService = null)
+        ISystemMetricsService? systemMetricsService = null,
+        IBackupStatusSource? backupStatusSource = null)
     {
         _wingetService = wingetService;
-        _settingsStore = new AppSettingsStore(settingsService ?? new SettingsService());
+        var resolvedSettingsService = settingsService ?? new SettingsService();
+        _settingsStore = new AppSettingsStore(resolvedSettingsService);
         _auditLogService = auditLogService ?? new AuditLogService();
         _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
         _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
@@ -100,7 +103,22 @@ public sealed partial class MainViewModel : ObservableObject
             Security,
             History,
             utcNowProvider: _utcNowProvider,
-            metricsService: systemMetricsService);
+            metricsService: systemMetricsService,
+            backupStatusSource: backupStatusSource);
+        Home.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HomeViewModel.ComputerName))
+            {
+                OnPropertyChanged(nameof(ComputerName));
+                OnPropertyChanged(nameof(WindowTitle));
+            }
+        };
+
+        Findings = new FindingsViewModel(this, Security, Home, _utcNowProvider);
+        About = new AboutViewModel(
+            AppVersionText,
+            () => Path.GetDirectoryName(resolvedSettingsService.SettingsFilePath) ?? AppContext.BaseDirectory);
+
         History.Refresh();
     }
 
@@ -112,13 +130,21 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string AppVersionText { get; }
 
+    public string ComputerName => Home.ComputerName;
+
+    public string WindowTitle => $"{ComputerName} – Winget-Updater";
+
     public HomeViewModel Home { get; }
 
     public SecurityViewModel Security { get; }
 
+    public FindingsViewModel Findings { get; }
+
     public HistoryViewModel History { get; }
 
     public SettingsViewModel Settings { get; }
+
+    public AboutViewModel About { get; }
 
     public ObservableCollection<PackageItemViewModel> Packages { get; } = [];
 

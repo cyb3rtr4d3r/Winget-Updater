@@ -5,6 +5,8 @@ public enum AppPage
     Home,
     Updates,
     Security,
+    Findings,
     History,
-    Settings
+    Settings,
+    About
 }

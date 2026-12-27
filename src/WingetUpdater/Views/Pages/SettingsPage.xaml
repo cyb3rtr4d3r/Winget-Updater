@@ -152,6 +152,82 @@
                 </StackPanel>
             </Border>
 
+            <!-- Zálohování (F7.7) -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Zálohování"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,10" />
+
+                    <StackPanel Margin="0,0,0,10">
+                        <TextBlock Text="Režim sledování záloh"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6" />
+                        <RadioButton Content="Automaticky (Veeam Agent)"
+                                     GroupName="BackupModeGroup"
+                                     IsChecked="{Binding Settings.IsBackupModeAuto, Mode=OneWay}"
+                                     Command="{Binding Settings.SetBackupModeCommand}"
+                                     CommandParameter="auto"
+                                     Margin="0,0,0,6" />
+                        <RadioButton Content="Zálohuje se mimo tento počítač (např. virtuální počítač)"
+                                     GroupName="BackupModeGroup"
+                                     IsChecked="{Binding Settings.IsBackupModeExternal, Mode=OneWay}"
+                                     Command="{Binding Settings.SetBackupModeCommand}"
+                                     CommandParameter="external"
+                                     Margin="0,0,0,6" />
+                        <RadioButton Content="Nesledovat"
+                                     GroupName="BackupModeGroup"
+                                     IsChecked="{Binding Settings.IsBackupModeOff, Mode=OneWay}"
+                                     Command="{Binding Settings.SetBackupModeCommand}"
+                                     CommandParameter="off" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,2,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Limit stáří poslední dokončené zálohy"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="1–30 dní (výchozí 3 dny)"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Slider Grid.Column="1"
+                                Minimum="1"
+                                Maximum="30"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding Settings.BackupMaxAgeDays, Mode=TwoWay}"
+                                VerticalAlignment="Center"
+                                Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="2"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   VerticalAlignment="Center"
+                                   MinWidth="46"
+                                   TextAlignment="Right">
+                            <Run Text="{Binding Settings.BackupMaxAgeDays, Mode=OneWay}" />
+                            <Run Text=" d" />
+                        </TextBlock>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- O aplikaci -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"

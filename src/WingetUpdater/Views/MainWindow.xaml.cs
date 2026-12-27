@@ -20,6 +20,7 @@ public partial class MainWindow : FluentWindow
     private readonly AppPageProvider _pageProvider;
     private readonly DispatcherTimer _relativeTimeTimer;
     private readonly DispatcherTimer _telemetryTimer;
+    private readonly DispatcherTimer _backupTimer;
     private bool _isHomePageActive = true;
     private bool _isWatchingSystemTheme;
 
@@ -40,8 +41,10 @@ public partial class MainWindow : FluentWindow
             new HomePage(_viewModel.Home),
             new UpdatesPage(_viewModel),
             new SecurityPage(_viewModel.Security),
+            new FindingsPage(_viewModel.Findings),
             new HistoryPage(_viewModel.History),
-            new SettingsPage(_viewModel)
+            new SettingsPage(_viewModel),
+            new AboutPage(_viewModel.About)
         ]);
 
         RootNavigation.SetPageProviderService(_pageProvider);
@@ -73,6 +76,15 @@ public partial class MainWindow : FluentWindow
             }
         };
 
+        _backupTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMinutes(15)
+        };
+        _backupTimer.Tick += async (_, _) =>
+        {
+            await _viewModel.Home.RefreshBackupStatusAsync();
+        };
+
         RestoreWindowPlacement(_viewModel.CurrentSettings);
 
         Loaded += MainWindow_Loaded;
@@ -91,8 +103,10 @@ public partial class MainWindow : FluentWindow
             AppPage.Home => typeof(HomePage),
             AppPage.Updates => typeof(UpdatesPage),
             AppPage.Security => typeof(SecurityPage),
+            AppPage.Findings => typeof(FindingsPage),
             AppPage.History => typeof(HistoryPage),
             AppPage.Settings => typeof(SettingsPage),
+            AppPage.About => typeof(AboutPage),
             _ => typeof(HomePage)
         };
 
@@ -152,7 +166,8 @@ public partial class MainWindow : FluentWindow
                 Key.D1 or Key.NumPad1 => AppPage.Home,
                 Key.D2 or Key.NumPad2 => AppPage.Updates,
                 Key.D3 or Key.NumPad3 => AppPage.Security,
-                Key.D4 or Key.NumPad4 => AppPage.History,
+                Key.D4 or Key.NumPad4 => AppPage.Findings,
+                Key.D5 or Key.NumPad5 => AppPage.History,
                 Key.OemComma => AppPage.Settings,
                 _ => null
             };
@@ -172,10 +187,12 @@ public partial class MainWindow : FluentWindow
         UpdatePaneResponsiveness(ActualWidth);
         RootNavigation.Navigate(typeof(HomePage));
         _relativeTimeTimer.Start();
+        _backupTimer.Start();
         StartHomeTelemetry();
 
-        // Load Security concurrently without ever delaying the Updates refresh.
+        // Load Security and Backup status concurrently without ever delaying the Updates refresh.
         _ = LoadSecuritySafelyAsync();
+        _ = _viewModel.Home.RefreshBackupStatusAsync();
         await _viewModel.RefreshAsync();
     }
 
@@ -253,6 +270,7 @@ public partial class MainWindow : FluentWindow
         if (_isHomePageActive)
         {
             _viewModel.Home.RefreshRelativeTimes();
+            _ = _viewModel.Home.RefreshBackupStatusAsync();
             if (WindowState != WindowState.Minimized)
             {
                 _relativeTimeTimer.Start();
@@ -269,6 +287,12 @@ public partial class MainWindow : FluentWindow
         {
             _ = LoadSecuritySafelyAsync();
         }
+        else if (args.Page is FindingsPage)
+        {
+            _ = LoadSecuritySafelyAsync();
+            _ = _viewModel.Home.RefreshBackupStatusAsync();
+            _viewModel.Findings.Reevaluate();
+        }
         else if (args.Page is HistoryPage)
         {
             _viewModel.History.Refresh();
@@ -278,6 +302,7 @@ public partial class MainWindow : FluentWindow
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         _relativeTimeTimer.Stop();
+        _backupTimer.Stop();
         StopHomeTelemetry();
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
         _viewModel.Settings.FollowSystemThemeChanged -= UpdateSystemThemeWatch;

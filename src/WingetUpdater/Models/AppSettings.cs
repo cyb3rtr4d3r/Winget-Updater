@@ -16,6 +16,8 @@ public sealed record AppSettings
     public bool SortDescending { get; init; }
     public string? SecurityAgentConfig { get; init; }
     public string AccentSource { get; init; } = "app";
+    public string BackupMode { get; init; } = "auto";
+    public int BackupMaxAgeDays { get; init; } = 3;
 
     public static string NormalizeAccentSource(string? value)
     {
@@ -23,4 +25,22 @@ public sealed record AppSettings
             ? "windows"
             : "app";
     }
+
+    public static string NormalizeBackupMode(string? value)
+    {
+        string? trimmed = value?.Trim();
+        if (string.Equals(trimmed, "external", StringComparison.OrdinalIgnoreCase))
+        {
+            return "external";
+        }
+
+        if (string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return "off";
+        }
+
+        return "auto";
+    }
+
+    public static int NormalizeBackupMaxAgeDays(int value) => Math.Clamp(value, 1, 30);
 }

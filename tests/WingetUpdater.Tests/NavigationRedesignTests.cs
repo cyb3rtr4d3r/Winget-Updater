@@ -384,98 +384,69 @@ public class NavigationRedesignTests : IDisposable
     [Fact]
     public void AllFivePages_InstantiateOnStaThreadWithAppResources()
     {
-        Exception? threadException = null;
-
-        var thread = new Thread(() =>
+        WpfStaTestRunner.Run(() =>
         {
-            try
+            var audit = new InMemoryAuditLogService();
+            audit.Append(new AuditLogEntry
             {
-                if (Application.Current is null)
-                {
-                    var app = new Application();
-                    app.Resources.MergedDictionaries.Add(new ThemesDictionary { Theme = ApplicationTheme.Dark });
-                    app.Resources.MergedDictionaries.Add(new ControlsDictionary());
-                    app.Resources["BoolToVis"] = new BoolToVisibilityConverter();
-                    app.Resources["InverseBoolToVis"] = new BoolToVisibilityConverter { Invert = true };
-                    app.Resources["StatusToBrush"] = new StatusToBrushConverter();
-                    app.Resources["AppAccentBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
-                    app.Resources["SecurityTurquoiseBrush"] = new SolidColorBrush(SettingsViewModel.DarkPrimaryAccent);
-                    app.Resources["SecurityTurquoiseOnFillBrush"] = new SolidColorBrush(Color.FromRgb(0x06, 0x20, 0x25));
-                    app.Resources["LowSpaceWarningBrush"] = new SolidColorBrush(SettingsViewModel.DarkLowSpaceWarningColor);
-                }
+                Timestamp = "2026-12-25T19:50:00Z",
+                Variant = "wpf",
+                Action = "upgrade",
+                PackageId = "One.App",
+                PackageName = "App One",
+                FromVersion = "1.0",
+                ToVersion = "2.0",
+                Source = "winget",
+                Status = "failed",
+                ExitCode = 1603,
+                DurationMs = 5200,
+                ErrorMessage = "Installer error"
+            });
 
-                var audit = new InMemoryAuditLogService();
-                audit.Append(new AuditLogEntry
-                {
-                    Timestamp = "2026-12-25T19:50:00Z",
-                    Variant = "wpf",
-                    Action = "upgrade",
-                    PackageId = "One.App",
-                    PackageName = "App One",
-                    FromVersion = "1.0",
-                    ToVersion = "2.0",
-                    Source = "winget",
-                    Status = "failed",
-                    ExitCode = 1603,
-                    DurationMs = 5200,
-                    ErrorMessage = "Installer error"
-                });
-
-                var winget = new StubWingetService
-                {
-                    Packages =
-                    [
-                        new("App One", "One.App", "1.0", "2.0", "winget"),
-                        new("Pinned App", "Pinned.App", "3.0", "4.0", "winget", IsPinned: true, PinType: "Pinning")
-                    ]
-                };
-
-                var vm = new MainViewModel(
-                    winget,
-                    new InMemorySettingsService(),
-                    _ => { },
-                    audit,
-                    new SecurityStatusService(isAdminProvider: () => false),
-                    applyAppearanceAction: (_, _) => { });
-
-                vm.RefreshAsync().GetAwaiter().GetResult();
-
-                var pages = new FrameworkElement[]
-                {
-                    new HomePage(vm.Home),
-                    new UpdatesPage(vm),
-                    new SecurityPage(vm.Security),
-                    new HistoryPage(vm.History),
-                    new SettingsPage(vm)
-                };
-
-                var size = new Size(1080, 740);
-                var rect = new Rect(0, 0, 1080, 740);
-                foreach (var page in pages)
-                {
-                    page.Measure(size);
-                    page.Arrange(rect);
-                    page.UpdateLayout();
-                }
-
-                var provider = new AppPageProvider(pages);
-                Assert.Same(pages[0], provider.GetPage(typeof(HomePage)));
-                Assert.Same(pages[1], provider.GetPage(typeof(UpdatesPage)));
-                Assert.Same(pages[2], provider.GetPage(typeof(SecurityPage)));
-                Assert.Same(pages[3], provider.GetPage(typeof(HistoryPage)));
-                Assert.Same(pages[4], provider.GetPage(typeof(SettingsPage)));
-            }
-            catch (Exception ex)
+            var winget = new StubWingetService
             {
-                threadException = ex;
+                Packages =
+                [
+                    new("App One", "One.App", "1.0", "2.0", "winget"),
+                    new("Pinned App", "Pinned.App", "3.0", "4.0", "winget", IsPinned: true, PinType: "Pinning")
+                ]
+            };
+
+            var vm = new MainViewModel(
+                winget,
+                new InMemorySettingsService(),
+                _ => { },
+                audit,
+                new SecurityStatusService(isAdminProvider: () => false),
+                applyAppearanceAction: (_, _) => { });
+
+            vm.RefreshAsync().GetAwaiter().GetResult();
+
+            var pages = new FrameworkElement[]
+            {
+                new HomePage(vm.Home),
+                new UpdatesPage(vm),
+                new SecurityPage(vm.Security),
+                new HistoryPage(vm.History),
+                new SettingsPage(vm)
+            };
+
+            var size = new Size(1080, 740);
+            var rect = new Rect(0, 0, 1080, 740);
+            foreach (var page in pages)
+            {
+                page.Measure(size);
+                page.Arrange(rect);
+                page.UpdateLayout();
             }
+
+            var provider = new AppPageProvider(pages);
+            Assert.Same(pages[0], provider.GetPage(typeof(HomePage)));
+            Assert.Same(pages[1], provider.GetPage(typeof(UpdatesPage)));
+            Assert.Same(pages[2], provider.GetPage(typeof(SecurityPage)));
+            Assert.Same(pages[3], provider.GetPage(typeof(HistoryPage)));
+            Assert.Same(pages[4], provider.GetPage(typeof(SettingsPage)));
         });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        Assert.Null(threadException);
     }
 
     // --- Regression tests for v0.6.1 review findings (items 1-5 and 7) ---

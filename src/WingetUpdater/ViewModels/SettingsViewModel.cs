@@ -21,11 +21,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     public static readonly Color DarkLowSpaceWarningColor = Color.FromRgb(0xE8, 0x9E, 0x25);  // #E89E25
     public static readonly Color LightLowSpaceWarningColor = Color.FromRgb(0x9A, 0x5B, 0x00); // #9A5B00 (>= 4.5:1 on white)
 
+    public static readonly Color DarkFindingImportantColor = Color.FromRgb(0xFF, 0x7A, 0x7F);  // #FF7A7F (>= 4.5:1 on dark card)
+    public static readonly Color LightFindingImportantColor = Color.FromRgb(0xB8, 0x1D, 0x24); // #B81D24 (>= 4.5:1 on white)
+
     private readonly AppSettingsStore _settingsStore;
     private readonly Action<ApplicationTheme, string> _applyAppearanceAction;
     private bool _isApplyingAppearance;
 
     public event Action<bool>? FollowSystemThemeChanged;
+
+    public event Action? BackupSettingsChanged;
 
     public SettingsViewModel(
         AppSettingsStore settingsStore,
@@ -40,6 +45,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         _themePreference = string.IsNullOrWhiteSpace(current.ThemePreference) ? "System" : current.ThemePreference;
         _accentSource = AppSettings.NormalizeAccentSource(current.AccentSource);
         _isDarkTheme = string.Equals(_themePreference, "Dark", StringComparison.OrdinalIgnoreCase);
+        _backupMode = AppSettings.NormalizeBackupMode(current.BackupMode);
+        _backupMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(current.BackupMaxAgeDays);
     }
 
     public string AppVersionText { get; }
@@ -69,6 +76,58 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string ThemeDisplayText => IsDarkTheme ? "Tmavý motiv" : "Světlý motiv";
 
     public string AccentSourceDisplayText => IsWindowsAccent ? "Podle Windows" : "Vlastní tyrkysová";
+
+    // --- Backup settings (F7.7) ---
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBackupModeAuto))]
+    [NotifyPropertyChangedFor(nameof(IsBackupModeExternal))]
+    [NotifyPropertyChangedFor(nameof(IsBackupModeOff))]
+    [NotifyPropertyChangedFor(nameof(BackupModeDisplayText))]
+    private string _backupMode;
+
+    [ObservableProperty]
+    private int _backupMaxAgeDays;
+
+    public bool IsBackupModeAuto => string.Equals(BackupMode, "auto", StringComparison.Ordinal);
+    public bool IsBackupModeExternal => string.Equals(BackupMode, "external", StringComparison.Ordinal);
+    public bool IsBackupModeOff => string.Equals(BackupMode, "off", StringComparison.Ordinal);
+
+    public string BackupModeDisplayText => BackupMode switch
+    {
+        "external" => "Zálohuje se mimo tento počítač",
+        "off" => "Nesledovat",
+        _ => "Automaticky"
+    };
+
+    [RelayCommand]
+    public void SetBackupMode(string? mode)
+    {
+        string normalized = AppSettings.NormalizeBackupMode(mode);
+        if (string.Equals(BackupMode, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        BackupMode = normalized;
+        _settingsStore.Update(s => s with { BackupMode = normalized });
+        BackupSettingsChanged?.Invoke();
+    }
+
+    partial void OnBackupMaxAgeDaysChanged(int value)
+    {
+        int normalized = AppSettings.NormalizeBackupMaxAgeDays(value);
+        if (normalized != value)
+        {
+            BackupMaxAgeDays = normalized;
+            return;
+        }
+
+        if (_settingsStore.Current.BackupMaxAgeDays != normalized)
+        {
+            _settingsStore.Update(s => s with { BackupMaxAgeDays = normalized });
+            BackupSettingsChanged?.Invoke();
+        }
+    }
 
     public void InitializeThemeAndAccent()
     {
@@ -170,6 +229,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public static Color GetLowSpaceWarningColor(ApplicationTheme theme) =>
         theme == ApplicationTheme.Light ? LightLowSpaceWarningColor : DarkLowSpaceWarningColor;
 
+    public static Color GetFindingImportantColor(ApplicationTheme theme) =>
+        theme == ApplicationTheme.Light ? LightFindingImportantColor : DarkFindingImportantColor;
+
     public static void ApplyAppearanceDefault(ApplicationTheme theme, string accentSource)
     {
         ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: false);
@@ -214,6 +276,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             ? Colors.White
             : Color.FromRgb(0x06, 0x20, 0x25);
         Color lowSpaceWarning = GetLowSpaceWarningColor(theme);
+        Color findingImportant = GetFindingImportantColor(theme);
 
         Color primary;
         Color secondary;
@@ -251,6 +314,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         resources["SecurityTurquoiseBrush"] = Frozen(secTurquoise);
         resources["SecurityTurquoiseOnFillBrush"] = Frozen(secOnFill);
         resources["LowSpaceWarningBrush"] = Frozen(lowSpaceWarning);
+        resources["FindingImportantBrush"] = Frozen(findingImportant);
     }
 
     public static double ComputeContrastRatio(Color foreground, Color background)

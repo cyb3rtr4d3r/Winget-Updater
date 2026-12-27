@@ -133,7 +133,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F5.4 | Zabezpečení | Skupiny Ochrana, Systém a data, Vzdálený přístup místo šesti karet; stejné údaje a stavová hlášení, navíc `outdatedCount` („Zastaralé programy“). Stejně pojmenovaný antivir se stejným stavem jen jednou. Bez `gui.json` prázdný stav s tlačítkem Vybrat soubor | ✅ | — *(jen WPF)* |
 | F5.5 | Historie | Filtry a údaje, důvod u neúspěchu, Otevřít log, Obnovit. Zopakovat jen u neúspěšné aktualizace balíčku, který je právě v seznamu | ✅ | — *(jen WPF)* |
 | F5.6 | Nastavení | Volby winget, motiv, barva, `gui.json` (vybrat, odpojit), verze aplikace | ✅ | — *(jen WPF)* |
-| F5.7 | Barva | Nový klíč `accentSource`: `"app"` (výchozí) nebo `"windows"`. Vlastní barva `#35B8C9` v tmavém a `#0B7A8A` ve světlém motivu. Červená jen pro chyby. Neutrální stavy zabezpečení zůstávají neutrální | ✅ | — *(jen WPF)* |
+| F5.7 | Barva | Nový klíč `accentSource`: `"app"` (výchozí) nebo `"windows"`. Vlastní barva `#35B8C9` v tmavém a `#0B7A8A` ve světlém motivu. Červená pro chyby a závažnost `Důležité` v Nálozích (kontrast ≥ 4,5 : 1 v obou motivech). Neutrální stavy zabezpečení zůstávají neutrální | ✅ | — *(jen WPF)* |
 | F5.8 | Telemetrie na Přehledu | Procesor (%, graf 2 min), paměť (obsazeno z celku, graf), pevné disky (volné z celku), doba běhu; jen při viditelném Přehledu, v paměti (60 vzorků), bez práv správce | ✅ | — *(jen WPF)* |
 | F5.9 | Audity v historii | Zápis `action: "audit"` do `audit-log.jsonl` při auditu z aplikace (`packageId` a `packageName` prázdné, stav, trvání) | ✅ | — *(jen WPF)* |
 | F5.10 | Značky stavů zabezpečení | Neutrální vektorové značky před textem na Přehledu i v Zabezpečení (`zapnuto`, `vypnuto`, `částečně`, `nezjištěno`) z výčtu `SecurityStateKind`, tyrkysová vždy vlastní podle motivu | ✅ | — *(jen WPF)* |
@@ -141,3 +141,17 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F5.12 | Výstraha málo místa na disku | Pevný disk s `< 10 %` volného místa zobrazuje oranžovou ikonu a text `málo místa` s kontrastem ≥ 4,5 : 1 v obou motivech (přesně `10 %` bez výstrahy) | ✅ | — *(jen WPF)* |
 | F5.13 | Top 3 procesy podle paměti | Součet `WorkingSet64` podle názvu procesu (`Process.GetProcesses`), označení `přibližně`, obnova po 10 s | ✅ | — *(jen WPF)* |
 | F5.14 | Zdraví počítače v Zabezpečení | Volitelná skupina z `disks`, `crashes` (*Restarty bez řádného vypnutí* + *Modré obrazovky*), `secureBoot`, `tpm` (*zapnuto / nepřipraven / nenalezen / nezjištěno*), `battery` v `status.json` (schema 1); skrytá, chybí-li všech 5 klíčů | ✅ | — *(jen WPF)* |
+
+---
+
+## Fáze 7 — Nálezy a přehlednost (v0.8.0) *(jen WPF)*
+
+| ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
+|---|---|---|---|---|
+| F7.1 | Grafy Procesor a Paměť | Rámeček s linkami 100 % / 50 % / 0 % a popisky `100 %` / `0 %`, výška aspoň 64 px, pevně 60 vzorků zprava (při méně než 60 levá část prázdná), bez deformace při změně šířky okna | ✅ | — *(jen WPF)* |
+| F7.2 | Název počítače v záhlaví | V titulkovém pruhu za názvem aplikace na všech stránkách, zkrácení výpustkou s tooltipem, `Window.Title = "<počítač> – Winget-Updater"`, okamžitá aktualizace z `HomeViewModel.ComputerName` | ✅ | — *(jen WPF)* |
+| F7.3 | Stránka Nálezy | Položka menu za Zabezpečením (`Ctrl+4`, Historie `Ctrl+5`), odznak s počtem (při 0 skrytý), čistý vyhodnocovač (`FindingsEvaluator`), nejdřív `Důležité` (červeně, ikona + slovo), pak `Upozornění` (oranžově, ikona + slovo), pevné texty nápravy, sdílené příkazy ze Zabezpečení | ✅ | — *(jen WPF)* |
+| F7.4 | Poctivé stavy | Hodnota `null` = řádek `Nezjištěno: …` (nikdy nález ani „v pořádku“). „Žádné nálezy“ jen při platném čerstvém auditu (≤ 10 dní), úspěšném posledním pokusu a bez nezjištěných údajů; poznámka pod seznamem o úplném vyhodnocení v portálu | ✅ | — *(jen WPF)* |
+| F7.5 | O aplikaci | Položka pod Nastavením: ikona, název, verze, krátké SHA commitu, režim (nainstalovaná/přenosná), verze .NET a Windows, stav samoaktualizace, vložený `CHANGELOG.md` („Co je nového“), odkaz na GitHub, tlačítko „Otevřít složku s daty“, knihovny a licence | ✅ | — *(jen WPF)* |
+| F7.6 | Stav zálohování | Karta „Zálohování“ na Přehledu (zdroj za `IBackupStatusSource`, výchozí `VeeamEventLogBackupSource` přes `EventLogReader` mimo UI vlákno, max 500 událostí, 190/110/191, upozornění počítáno jako dokončená s důvodem za `Job details:` max 200 znaků bez zápisu do logu), obnova každých 15 min, nezávisí na `gui.json` | ✅ | — *(jen WPF)* |
+| F7.7 | Zálohování v Nastavení | Klíče `backupMode` (`"auto"` / `"external"` / `"off"`, výchozí `"auto"`) a `backupMaxAgeDays` (1–30, výchozí 3) v `settings-wpf.json` | ✅ | — *(jen WPF)* |

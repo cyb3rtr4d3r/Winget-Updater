@@ -1,0 +1,58 @@
+<UserControl x:Class="WingetUpdater.Views.Controls.MetricSparkline"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinHeight="68"
+             Height="72"
+             Focusable="False">
+    <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="6,6,6,6">
+        <Grid>
+            <!-- Subtle horizontal reference lines at 100 %, 50 %, 0 % -->
+            <Grid>
+                <Border VerticalAlignment="Top"
+                        Height="1"
+                        Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        Opacity="0.85" />
+                <Border VerticalAlignment="Center"
+                        Height="1"
+                        Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        Opacity="0.55" />
+                <Border VerticalAlignment="Bottom"
+                        Height="1"
+                        Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        Opacity="0.85" />
+            </Grid>
+
+            <!-- Non-deforming Polyline canvas (exact 0..100 % mapping, 60 fixed slots right-aligned) -->
+            <Canvas x:Name="PlotCanvas"
+                    ClipToBounds="True"
+                    SizeChanged="PlotCanvas_SizeChanged">
+                <Polyline x:Name="SparkPolyline"
+                          Stroke="{DynamicResource AppAccentBrush}"
+                          StrokeThickness="2"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+            </Canvas>
+
+            <!-- Non-deforming scale labels -->
+            <TextBlock Text="100 %"
+                       FontSize="10"
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Top"
+                       Margin="2,1,0,0"
+                       IsHitTestVisible="False" />
+            <TextBlock Text="0 %"
+                       FontSize="10"
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Bottom"
+                       Margin="2,0,0,1"
+                       IsHitTestVisible="False" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -10,16 +10,31 @@ using WingetUpdater.Services;
 
 namespace WingetUpdater.ViewModels;
 
+public sealed record BackupJobDisplayItem(
+    string JobName,
+    string LastCompletedText,
+    string LastRunResultText,
+    string? WarningDetail,
+    string? WarningDetailTooltip,
+    bool IsWarning,
+    bool IsError,
+    bool IsRunning)
+{
+    public bool HasWarningDetail => !string.IsNullOrWhiteSpace(WarningDetail);
+}
+
 public sealed partial class HomeViewModel : ObservableObject
 {
     public const int MaxTelemetrySamples = 60;
     public const double SparklineWidth = 200.0;
     public const double SparklineHeight = 42.0;
+    public const string BackupVerificationNote = "Podle hlášení zálohovacího programu; obnovu ověřuje jen zkušební obnova.";
 
     private readonly MainViewModel _main;
     private readonly SecurityViewModel _security;
     private readonly HistoryViewModel _history;
     private readonly ISystemMetricsService _metricsService;
+    private readonly IBackupStatusSource _backupStatusSource;
     private readonly Func<string> _machineNameProvider;
     private readonly Func<string> _osCaptionProvider;
     private readonly Func<DateTimeOffset> _utcNowProvider;
@@ -29,6 +44,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private CpuTimesSample? _previousCpuSample;
     private int _telemetryTickCount;
     private bool _isSamplingTelemetry;
+    private bool _isRefreshingBackup;
+
+    public event Action? BackupSnapshotChanged;
 
     public HomeViewModel(
         MainViewModel main,
@@ -37,12 +55,14 @@ public sealed partial class HomeViewModel : ObservableObject
         Func<string>? machineNameProvider = null,
         Func<string>? osCaptionProvider = null,
         Func<DateTimeOffset>? utcNowProvider = null,
-        ISystemMetricsService? metricsService = null)
+        ISystemMetricsService? metricsService = null,
+        IBackupStatusSource? backupStatusSource = null)
     {
         _main = main;
         _security = security;
         _history = history;
         _metricsService = metricsService ?? new SystemMetricsService();
+        _backupStatusSource = backupStatusSource ?? new VeeamEventLogBackupSource();
         _machineNameProvider = machineNameProvider ?? (() => Environment.MachineName);
         _osCaptionProvider = osCaptionProvider ?? ResolveLocalOsSummary;
         _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
@@ -50,6 +70,7 @@ public sealed partial class HomeViewModel : ObservableObject
         _main.PropertyChanged += OnMainPropertyChanged;
         _security.PropertyChanged += OnSecurityPropertyChanged;
         _history.PropertyChanged += OnHistoryPropertyChanged;
+        _main.Settings.BackupSettingsChanged += OnBackupSettingsChanged;
     }
 
     public string ComputerName =>
@@ -221,6 +242,118 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public IReadOnlyList<double> MemorySampleHistory => _memorySamples.ToList();
 
+    // --- Backup Status (F7.6, F7.7) ---
+    public string BackupMode => _main.Settings.BackupMode;
+
+    public bool ShowBackupCard => !string.Equals(BackupMode, "off", StringComparison.Ordinal);
+
+    public bool IsBackupExternal => string.Equals(BackupMode, "external", StringComparison.Ordinal);
+
+    public bool IsBackupAuto => string.Equals(BackupMode, "auto", StringComparison.Ordinal);
+
+    public string BackupToolName => BackupSnapshot?.ToolName ?? _backupStatusSource.ToolName;
+
+    public string BackupNoteText => BackupVerificationNote;
+
+    [ObservableProperty]
+    private BackupStatusSnapshot? _backupSnapshot;
+
+    public ObservableCollection<BackupJobDisplayItem> BackupJobs { get; } = [];
+
+    [ObservableProperty]
+    private bool _hasBackupJobs;
+
+    [ObservableProperty]
+    private string _backupUnavailableText = "nezjištěno";
+
+    public async Task RefreshBackupStatusAsync()
+    {
+        if (!IsBackupAuto || _isRefreshingBackup)
+        {
+            return;
+        }
+
+        _isRefreshingBackup = true;
+        try
+        {
+            var snapshot = await Task.Run(() => _backupStatusSource.ReadStatus());
+            ApplyBackupSnapshot(snapshot);
+        }
+        finally
+        {
+            _isRefreshingBackup = false;
+        }
+    }
+
+    public void ApplyBackupSnapshot(BackupStatusSnapshot? snapshot)
+    {
+        BackupSnapshot = snapshot;
+        RebuildBackupDisplayItems();
+        OnPropertyChanged(nameof(BackupToolName));
+        BackupSnapshotChanged?.Invoke();
+    }
+
+    private void RebuildBackupDisplayItems()
+    {
+        BackupJobs.Clear();
+        var snapshot = BackupSnapshot;
+        if (snapshot is null || snapshot.Availability != BackupSourceAvailability.Available || snapshot.Jobs.Count == 0)
+        {
+            HasBackupJobs = false;
+            BackupUnavailableText = !string.IsNullOrWhiteSpace(snapshot?.AvailabilityReason)
+                ? $"nezjištěno – {snapshot.AvailabilityReason}"
+                : "nezjištěno";
+            return;
+        }
+
+        DateTimeOffset nowUtc = _utcNowProvider();
+        foreach (var job in snapshot.Jobs)
+        {
+            string completedText = job.LastCompletedAt is DateTimeOffset completedAt
+                ? $"{SecurityViewModel.FormatLocalDateTime(completedAt)} ({SecurityViewModel.FormatAge(completedAt, nowUtc)})"
+                : "nezjištěno";
+
+            string resultText = job.LastRunResult switch
+            {
+                BackupJobResultKind.Success => "úspěch",
+                BackupJobResultKind.Warning => "dokončeno s upozorněním",
+                BackupJobResultKind.Error => "chyba",
+                BackupJobResultKind.Running => "Záloha běží",
+                _ => "nezjištěno"
+            };
+
+            BackupJobs.Add(new BackupJobDisplayItem(
+                JobName: job.JobName,
+                LastCompletedText: completedText,
+                LastRunResultText: resultText,
+                WarningDetail: job.WarningDetail,
+                WarningDetailTooltip: job.WarningDetailFull ?? job.WarningDetail,
+                IsWarning: job.LastRunResult == BackupJobResultKind.Warning,
+                IsError: job.LastRunResult == BackupJobResultKind.Error,
+                IsRunning: job.LastRunResult == BackupJobResultKind.Running));
+        }
+
+        HasBackupJobs = BackupJobs.Count > 0;
+        BackupUnavailableText = string.Empty;
+    }
+
+    private void OnBackupSettingsChanged()
+    {
+        OnPropertyChanged(nameof(BackupMode));
+        OnPropertyChanged(nameof(ShowBackupCard));
+        OnPropertyChanged(nameof(IsBackupExternal));
+        OnPropertyChanged(nameof(IsBackupAuto));
+
+        if (IsBackupAuto)
+        {
+            _ = RefreshBackupStatusAsync();
+        }
+        else
+        {
+            BackupSnapshotChanged?.Invoke();
+        }
+    }
+
     public void StartTelemetry()
     {
         if (IsTelemetryActive)
@@ -282,6 +415,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 CpuPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(cpuPct):0} %");
                 EnqueueCapped(_cpuSamples, cpuPct);
                 CpuSparklinePoints = BuildSparklinePoints(_cpuSamples.ToList(), SparklineWidth, SparklineHeight);
+                OnPropertyChanged(nameof(CpuSampleHistory));
             }
             else
             {
@@ -295,6 +429,7 @@ public sealed partial class HomeViewModel : ObservableObject
                 MemoryTotalText = totalGb;
                 EnqueueCapped(_memorySamples, mem.UsedPercent);
                 MemorySparklinePoints = BuildSparklinePoints(_memorySamples.ToList(), SparklineWidth, SparklineHeight);
+                OnPropertyChanged(nameof(MemorySampleHistory));
             }
             else
             {
@@ -415,6 +550,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public void RefreshRelativeTimes()
     {
         _security.RefreshRelativeTimes();
+        RebuildBackupDisplayItems();
         OnPropertyChanged(nameof(UpdatesSubtext));
         OnPropertyChanged(nameof(AuditHeadline));
         OnPropertyChanged(nameof(AuditSubtext));

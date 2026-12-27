@@ -54,6 +54,10 @@ public sealed partial class SecurityViewModel : ObservableObject
         IsRunningAsAdministrator = _service.IsRunningAsAdministrator();
     }
 
+    public SecurityStatus? LastLoadedStatus => _lastStatus;
+
+    public DateTimeOffset UtcNow => _service.UtcNow;
+
     public ObservableCollection<SecurityCardViewModel> Cards { get; } = [];
 
     public ObservableCollection<SecurityCardViewModel> LeftColumnCards { get; } = [];
@@ -284,6 +288,7 @@ public sealed partial class SecurityViewModel : ObservableObject
             {
                 _loadedConfig = null;
                 _lastStatus = null;
+                OnPropertyChanged(nameof(LastLoadedStatus));
                 PortalUrl = null;
                 PortalDomain = null;
                 ClearFactsOnly();
@@ -509,6 +514,7 @@ public sealed partial class SecurityViewModel : ObservableObject
         if (result.Status != SecurityLoadStatus.Ok || result.Data is null)
         {
             _lastStatus = null;
+            OnPropertyChanged(nameof(LastLoadedStatus));
             ClearFactsOnly();
             PrimaryStateMessage = MapLoadStatusMessage(result.Status, result.ErrorMessage);
             return;
@@ -516,6 +522,7 @@ public sealed partial class SecurityViewModel : ObservableObject
 
         var data = result.Data;
         _lastStatus = data;
+        OnPropertyChanged(nameof(LastLoadedStatus));
         PrimaryStateMessage = null;
         HasLoadedFacts = true;
 
@@ -925,6 +932,7 @@ public sealed partial class SecurityViewModel : ObservableObject
         IsLoading = false;
         _loadedConfig = null;
         _lastStatus = null;
+        OnPropertyChanged(nameof(LastLoadedStatus));
         PortalUrl = null;
         PortalDomain = null;
         PrimaryStateMessage = null;
