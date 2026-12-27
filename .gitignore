@@ -20,3 +20,7 @@ tauri-app/dist/
 tauri-app/src-tauri/target/
 tauri-app/src-tauri/gen/
 
+# Signing keys (never commit private keys)
+*.p8
+*.pem
+

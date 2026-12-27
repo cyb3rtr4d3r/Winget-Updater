@@ -1,2 +1,2 @@
-[build]
-target-dir = "C:/Users/Pavel/AppData/Local/Winget-Updater-Build/tauri-target"
+# target-dir is redirected outside cloud storage via CARGO_TARGET_DIR in run-tauri.ps1
+# (for example: %LOCALAPPDATA%\Winget-Updater-Build\tauri-target)

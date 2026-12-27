@@ -311,6 +311,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         resources["ProgressRingForegroundThemeBrush"] = primaryBrush;
         resources["RadioButtonOuterEllipseCheckedStroke"] = primaryBrush;
         resources["RadioButtonOuterEllipseCheckedStrokePointerOver"] = secondaryBrush;
+        if (string.Equals(accentSource, "windows", StringComparison.OrdinalIgnoreCase))
+        {
+            resources.Remove("NavigationViewSelectionIndicatorForeground");
+        }
+        else
+        {
+            resources["NavigationViewSelectionIndicatorForeground"] = primaryBrush;
+        }
         resources["SecurityTurquoiseBrush"] = Frozen(secTurquoise);
         resources["SecurityTurquoiseOnFillBrush"] = Frozen(secOnFill);
         resources["LowSpaceWarningBrush"] = Frozen(lowSpaceWarning);

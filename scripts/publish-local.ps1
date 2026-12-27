@@ -2,7 +2,7 @@
     [ValidateSet("All", "Wpf", "Tauri")]
     [string]$Target = "All",
 
-    [string]$OutputDir = "C:\Users\Pavel\Software\PortableSW\Winget-Updater"
+    [string]$OutputDir = (Join-Path $env:USERPROFILE "Software\PortableSW\Winget-Updater")
 )
 
 $ErrorActionPreference = "Stop"

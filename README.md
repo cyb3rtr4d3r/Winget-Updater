@@ -69,9 +69,9 @@ Požadavky: Node.js, Rust (`rustup`) a Visual Studio C++ Build Tools (MSVC linke
 ```
 
 ### 3. Fixní spustitelné Release verze (kdykoli ke spuštění)
-Aktuální samostatné Release `.exe` obou variant se nasazují do fixní složky `C:\Users\Pavel\Software\PortableSW\Winget-Updater`:
-- **WPF-UI:** `C:\Users\Pavel\Software\PortableSW\Winget-Updater\WingetUpdater-WPF.exe`
-- **Tauri v2:** `C:\Users\Pavel\Software\PortableSW\Winget-Updater\WingetUpdater-Tauri.exe`
+Aktuální samostatné Release `.exe` obou variant se nasazují do fixní složky `%USERPROFILE%\Software\PortableSW\Winget-Updater`:
+- **WPF-UI:** `%USERPROFILE%\Software\PortableSW\Winget-Updater\WingetUpdater-WPF.exe`
+- **Tauri v2:** `%USERPROFILE%\Software\PortableSW\Winget-Updater\WingetUpdater-Tauri.exe`
 
 Obnovení po nových úpravách:
 ```powershell

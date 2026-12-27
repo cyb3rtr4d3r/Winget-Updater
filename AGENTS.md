@@ -16,7 +16,7 @@ Tento soubor platí automaticky pro všechny konverzace a agenty pracující v t
 
 ## 3. Build cache a fixní Release cesty
 - **Žádné build artefakty na Google Disk:** `bin/`, `obj/`, `node_modules/`, `target/`, `dist/` zůstávají přesměrované v `%LOCALAPPDATA%\Winget-Updater-Build`.
-- Fixní spustitelné Release `.exe` se nasazují přes `.\scripts\publish-local.ps1 -Target <Wpf|Tauri|All>` do `C:\Users\Pavel\Software\PortableSW\Winget-Updater\`.
+- Fixní spustitelné Release `.exe` se nasazují přes `.\scripts\publish-local.ps1 -Target <Wpf|Tauri|All>` do `%USERPROFILE%\Software\PortableSW\Winget-Updater\`.
 
 ## 4. Konfigurační soubory (portable vedle `.exe`)
 - WPF-UI ukládá konfiguraci do `<složka-.exe>\settings-wpf.json` (fallback `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json`).

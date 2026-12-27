@@ -41,7 +41,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F2.7 | Rozšířené testy | Unit testy pro logiku filtrování, řazení, dávkovou/jednotlivou aktualizaci, opakování neúspěšných a ukládání nastavení | ✅ | ✅ |
 
 ### Konfigurační kontrakt (`F2.2`)
-- **Primární cesta (portable):** přímo ve složce běžícího `.exe` (např. `C:\Users\Pavel\Software\PortableSW\Winget-Updater\`):
+- **Primární cesta (portable):** přímo ve složce běžícího `.exe` (např. `%USERPROFILE%\Software\PortableSW\Winget-Updater\`):
   - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
   - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
@@ -59,7 +59,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F3.4 | Audit log a historie aktualizací | Sdílený portable append-only `audit-log.jsonl` vedle `.exe` (rotace při 5 MB, fallback `%LOCALAPPDATA%\Winget-Updater\`) + panel/okno **Historie** v UI (filtrování podle textu/stavu, tlačítko *Otevřít soubor logu*) | ✅ | ✅ |
 
 ### Kontrakt audit logu (`F3.4`)
-- **Primární cesta (portable, sdílený soubor pro obě varianty):** `<složka-.exe>\audit-log.jsonl` (např. `C:\Users\Pavel\Software\PortableSW\Winget-Updater\audit-log.jsonl`).
+- **Primární cesta (portable, sdílený soubor pro obě varianty):** `<složka-.exe>\audit-log.jsonl` (např. `%USERPROFILE%\Software\PortableSW\Winget-Updater\audit-log.jsonl`).
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\audit-log.jsonl`.
 - **Rotace:** Před zápisem zkontrolovat velikost; při dosažení `>= 5 MB` (`5 * 1024 * 1024` bajtů) přesunout stávající soubor na `audit-log.1.jsonl` (přepsat případný předchozí `.1`) a začít nový `audit-log.jsonl`.
 - **Formát záznamu (1 řádek = 1 camelCase JSON objekt, UTF-8 bez BOM):**
