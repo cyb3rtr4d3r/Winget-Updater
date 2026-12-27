@@ -45,7 +45,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
   - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
-- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*, `accentSource` *(jen WPF: `"app"` | `"windows"`)*.
+- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*, `accentSource` *(jen WPF: `"app"` | `"windows"`)*, `backupMode` *(jen WPF: `"auto"` | `"external"` | `"off"`)*, `backupMaxAgeDays` *(jen WPF: `1..30`)*, `autoUpdateApp` *(jen WPF: `bool`)*.
 
 ---
 
@@ -141,6 +141,22 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F5.12 | Výstraha málo místa na disku | Pevný disk s `< 10 %` volného místa zobrazuje oranžovou ikonu a text `málo místa` s kontrastem ≥ 4,5 : 1 v obou motivech (přesně `10 %` bez výstrahy) | ✅ | — *(jen WPF)* |
 | F5.13 | Top 3 procesy podle paměti | Součet `WorkingSet64` podle názvu procesu (`Process.GetProcesses`), označení `přibližně`, obnova po 10 s | ✅ | — *(jen WPF)* |
 | F5.14 | Zdraví počítače v Zabezpečení | Volitelná skupina z `disks`, `crashes` (*Restarty bez řádného vypnutí* + *Modré obrazovky*), `secureBoot`, `tpm` (*zapnuto / nepřipraven / nenalezen / nezjištěno*), `battery` v `status.json` (schema 1); skrytá, chybí-li všech 5 klíčů | ✅ | — *(jen WPF)* |
+
+---
+
+## Fáze 6 — Samoaktualizace (v0.8.0) *(jen WPF)*
+
+| ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
+|---|---|---|---|---|
+| F6.1 | Velopack | NuGet `Velopack` a nástroj `vpk` připnuté na `1.2.161`; vlastní `Program.Main` s `VelopackApp.Build().SetAutoApplyOnStartup(false).Run()` jako prvním příkazem; `packId = WingetUpdaterApp` | ✅ | — *(jen WPF)* |
+| F6.2 | Podepsaný zdroj | Vlastní `SignedGitHubUpdateSource` (`IUpdateSource`): HTTPS-only, limit 1 MB a timeout, ověření ECDSA podpisu nad raw bajty `releases.win.json` před parsováním JSON, kontrola `PackageId`, jen plné balíčky, 64hex `SHA256`, `FileName` bez cesty | ✅ | — *(jen WPF)* |
+| F6.3 | Podpis | ECDSA P-256 + SHA-256 (`System.Security.Cryptography`), sdílený `ReleaseSignatureVerifier` (aplikace + `tools/ReleaseSigner`), seznam veřejných klíčů (hlavní + záložní); do vygenerování klíčů vlastníkem prázdný seznam (všechny aktualizace odmítnuty) | ✅ | — *(jen WPF)* |
+| F6.4 | Kontrola | Odložená kontrola po startu bez blokování okna, poté 1× za 24 h a ručně v Nastavení; `AllowVersionDowngrade = false` | ✅ | — *(jen WPF)* |
+| F6.5 | Nastavení | Přepínač `Aktualizovat aplikaci automaticky` (`autoUpdateApp`, výchozí zapnuto), verze, čas a výsledek poslední kontroly; vypnuto = jen upozornění a tlačítko stažení | ✅ | — *(jen WPF)* |
+| F6.6 | Výměna | Nenápadný pruh „Nová verze X je připravená“ + „Restartovat a aktualizovat“; jinak při ukončení (`WaitExitThenApplyUpdates`, bez restartu); nikdy během běžící aktualizace balíčků nebo auditu | ✅ | — *(jen WPF)* |
+| F6.7 | Chyby | Síťové chyby při automatické kontrole tiše; neplatný/chybějící podpis = viditelné varování „Vydání není podepsané, aktualizace odmítnuta“; každý pokus do `audit-log.jsonl` | ✅ | — *(jen WPF)* |
+| F6.8 | Data | Nainstalovaná aplikace (`UpdateManager.IsInstalled`) ukládá nastavení a historii výhradně do `%LOCALAPPDATA%\Winget-Updater`; přenosná se chová jako dříve a samoaktualizaci nenabízí | ✅ | — *(jen WPF)* |
+| F6.9 | Převzetí dat | V Nastavení „Převzít nastavení z přenosné verze“: výběr složky, kopie `settings-wpf.json` a `audit-log.jsonl`, zdroj beze změny, existující data nepřepsat bez potvrzení | ✅ | — *(jen WPF)* |
 
 ---
 

@@ -4,6 +4,26 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.8.0] - 2026-12-27
+
+### Přidáno
+- **WPF-UI (`F6.1–F6.9`, Samoaktualizace)**:
+  - Integrace `Velopack` (`1.2.161`) s vlastním `Program.Main` (`VelopackApp.Build().SetAutoApplyOnStartup(false).Run()`), `packId = WingetUpdaterApp`.
+  - Vlastní podepsaný zdroj `SignedGitHubUpdateSource` (`IUpdateSource`): stahuje `releases.win.json` a `releases.win.json.sig` pouze přes HTTPS (limit 1 MB, timeout), ověřuje ECDSA P-256 + SHA-256 podpis nad staženými bajty ještě před parsováním JSONu, vyžaduje shodu `PackageId`, pouze plné balíčky, 64znakový `SHA256` a bezpečný `FileName` bez cesty.
+  - Sdílený ověřovač `ReleaseSignatureVerifier` (seznam veřejných klíčů: hlavní + záložní; do vygenerování klíčů vlastníkem prázdný seznam) a nástroj `tools/ReleaseSigner` (`keygen` s PBKDF2 ≥ 600 000 iterací a skrytým zadáním hesla, `sign`, `verify`, `check-keys`) + vydávací skript `scripts/release.ps1 -Commit <SHA>`.
+  - Odložená kontrola po startu, periodická kontrola po 24 h a ruční kontrola v Nastavení (`autoUpdateApp`, výchozí zapnuto); pruh *„Nová verze X je připravená“* s tlačítkem *„Restartovat a aktualizovat“* a výměna při ukončení (`WaitExitThenApplyUpdates` bez restartu), nikdy během běžící aktualizace balíčků nebo auditu.
+  - Oddělení dat pro nainstalovanou (`%LOCALAPPDATA%\Winget-Updater`) a přenosnou verzi + nástroj *„Převzít nastavení z přenosné verze“* bez přepsání existujících dat bez potvrzení.
+- **WPF-UI (`F7.1–F7.7`, Nálezy a přehlednost)**:
+  - `MetricSparkline` pro grafy Procesor a Paměť: rámeček s linkami `100 % / 50 % / 0 %`, výška ≥ 64 px, pevně 60 vzorků zprava bez deformace při změně šířky okna.
+  - Název počítače v titulkovém pruhu na všech stránkách (zkrácený výpustkou s tooltipem) a `Window.Title = "<počítač> – Winget-Updater"`.
+  - Stránka **Nálezy** (`Ctrl+4`, odznak s počtem, Historie posunuta na `Ctrl+5`): čistý vyhodnocovač `FindingsEvaluator` pro všechna pravidla auditu i zálohování, závažnost *Důležité* (červeně, ikona + slovo, kontrast ≥ 4,5 : 1) a *Upozornění* (oranžově), poctivé stavy (`Nezjištěno: …`), sdílené příkazy ze Zabezpečení.
+  - Karta **Zálohování** na Přehledu (`IBackupStatusSource` + `VeeamEventLogBackupSource` přes `EventLogReader` mimo UI vlákno, události 190/110/191, důvod za `Job details:` zkrácený na 200 znaků bez zápisu do logu) a volby `backupMode` / `backupMaxAgeDays` v Nastavení.
+  - Stránka **O aplikaci** pod Nastavením: ikona, verze, krátké SHA sestavení, režim, .NET/Windows, stav samoaktualizace, vložený `CHANGELOG.md`, odkaz na GitHub, tlačítko *„Otevřít složku s daty“* a licence použitých knihoven.
+
+### Opraveno
+- **WPF-UI / Repozitář**: Odstraněny napevno zapsané uživatelské cesty (`$env:USERPROFILE`), `.gitignore` doplněn o `*.p8` a `*.pem`, a `ApplyDynamicBrushes` nastavuje `NavigationViewSelectionIndicatorForeground` pro vlastní barvu.
+- **Testy**: Rozšířeno na **131 xUnit testů** (kompletní pokrytí pravidel `FindingsEvaluator`, Veeam zálohování, grafu `MetricSparkline`, podpisů ECDSA P-256, `SignedGitHubUpdateSource`, `AppUpdateService`, `AppDataPaths`, `PortableDataImporter` a STA vykreslení nových stránek).
+
 ## [0.7.1] - 2026-12-26
 
 ### Opraveno
