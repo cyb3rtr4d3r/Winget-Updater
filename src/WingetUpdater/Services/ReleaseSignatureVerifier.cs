@@ -129,6 +129,12 @@ public static class ReleaseSignatureVerifier
                 "TrustedPublicKeys je prázdný. Před sestavením vydání je nutné doplnit veřejné klíče (hlavní a záložní).");
         }
 
+        if (keys.Select(k => k?.Trim()).Distinct(StringComparer.Ordinal).Count() < 2)
+        {
+            throw new InvalidOperationException(
+                "TrustedPublicKeys musí obsahovat dva různé klíče (hlavní a záložní).");
+        }
+
         foreach (string key in keys)
         {
             if (string.IsNullOrWhiteSpace(key))
