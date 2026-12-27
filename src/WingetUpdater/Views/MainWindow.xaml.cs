@@ -21,6 +21,8 @@ public partial class MainWindow : FluentWindow
     private readonly DispatcherTimer _relativeTimeTimer;
     private readonly DispatcherTimer _telemetryTimer;
     private readonly DispatcherTimer _backupTimer;
+    private readonly DispatcherTimer _appUpdateTimer;
+    private CancellationTokenSource? _appUpdateCts;
     private bool _isHomePageActive = true;
     private bool _isWatchingSystemTheme;
 
@@ -83,6 +85,15 @@ public partial class MainWindow : FluentWindow
         _backupTimer.Tick += async (_, _) =>
         {
             await _viewModel.Home.RefreshBackupStatusAsync();
+        };
+
+        _appUpdateTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromHours(24)
+        };
+        _appUpdateTimer.Tick += async (_, _) =>
+        {
+            await CheckForAppUpdatesSafelyAsync();
         };
 
         RestoreWindowPlacement(_viewModel.CurrentSettings);
@@ -188,12 +199,46 @@ public partial class MainWindow : FluentWindow
         RootNavigation.Navigate(typeof(HomePage));
         _relativeTimeTimer.Start();
         _backupTimer.Start();
+        _appUpdateTimer.Start();
         StartHomeTelemetry();
 
-        // Load Security and Backup status concurrently without ever delaying the Updates refresh.
+        // Load Security, Backup status, and delayed Self-Update check concurrently without delaying Updates refresh.
         _ = LoadSecuritySafelyAsync();
         _ = _viewModel.Home.RefreshBackupStatusAsync();
+        _ = StartDelayedAppUpdateCheckAsync();
         await _viewModel.RefreshAsync();
+    }
+
+    private async Task StartDelayedAppUpdateCheckAsync()
+    {
+        if (!_viewModel.Settings.IsInstalledMode)
+        {
+            return;
+        }
+
+        _appUpdateCts?.Dispose();
+        _appUpdateCts = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), _appUpdateCts.Token);
+            await CheckForAppUpdatesSafelyAsync(_appUpdateCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closed before startup update check ran.
+        }
+    }
+
+    private async Task CheckForAppUpdatesSafelyAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _viewModel.Settings.CheckForAppUpdatesAsync(isManualCheck: false, cancellationToken);
+        }
+        catch
+        {
+            // Self-update check must never crash the application.
+        }
     }
 
     private void StartHomeTelemetry()
@@ -303,7 +348,10 @@ public partial class MainWindow : FluentWindow
     {
         _relativeTimeTimer.Stop();
         _backupTimer.Stop();
+        _appUpdateTimer.Stop();
+        _appUpdateCts?.Cancel();
         StopHomeTelemetry();
+        _viewModel.Settings.TryScheduleAppUpdateOnExit();
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
         _viewModel.Settings.FollowSystemThemeChanged -= UpdateSystemThemeWatch;
         if (_isWatchingSystemTheme)

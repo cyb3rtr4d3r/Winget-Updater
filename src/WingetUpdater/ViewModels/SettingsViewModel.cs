@@ -26,6 +26,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private readonly AppSettingsStore _settingsStore;
     private readonly Action<ApplicationTheme, string> _applyAppearanceAction;
+    private readonly IAppUpdateService? _appUpdateService;
+    private readonly Func<bool> _isAnyWorkRunning;
+    private readonly Func<DateTimeOffset> _utcNowProvider;
+    private readonly Func<string> _targetDataDirectoryProvider;
+    private readonly Action? _onDataImported;
     private bool _isApplyingAppearance;
 
     public event Action<bool>? FollowSystemThemeChanged;
@@ -35,11 +40,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(
         AppSettingsStore settingsStore,
         string appVersionText,
-        Action<ApplicationTheme, string>? applyAppearanceAction = null)
+        Action<ApplicationTheme, string>? applyAppearanceAction = null,
+        IAppUpdateService? appUpdateService = null,
+        Func<bool>? isAnyWorkRunning = null,
+        Func<DateTimeOffset>? utcNowProvider = null,
+        Func<string>? targetDataDirectoryProvider = null,
+        Action? onDataImported = null)
     {
         _settingsStore = settingsStore;
         AppVersionText = appVersionText;
         _applyAppearanceAction = applyAppearanceAction ?? ApplyAppearanceDefault;
+        _appUpdateService = appUpdateService;
+        _isAnyWorkRunning = isAnyWorkRunning ?? (() => false);
+        _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+        _targetDataDirectoryProvider = targetDataDirectoryProvider ?? (() => AppDataPaths.LocalAppDataFolder);
+        _onDataImported = onDataImported;
 
         var current = _settingsStore.Current;
         _themePreference = string.IsNullOrWhiteSpace(current.ThemePreference) ? "System" : current.ThemePreference;
@@ -47,6 +62,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         _isDarkTheme = string.Equals(_themePreference, "Dark", StringComparison.OrdinalIgnoreCase);
         _backupMode = AppSettings.NormalizeBackupMode(current.BackupMode);
         _backupMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(current.BackupMaxAgeDays);
+        _autoUpdateApp = current.AutoUpdateApp;
+
+        IsInstalledMode = _appUpdateService?.IsInstalled ?? false;
+        _appUpdateStatusText = IsInstalledMode
+            ? "Zatím nezkontrolováno"
+            : AppUpdateService.PortableStatusMessage;
     }
 
     public string AppVersionText { get; }
@@ -98,6 +119,228 @@ public sealed partial class SettingsViewModel : ObservableObject
         "off" => "Nesledovat",
         _ => "Automaticky"
     };
+
+    // --- Self-Update (F6.4–F6.9) ---
+    public bool IsInstalledMode { get; }
+
+    public bool IsPortableMode => !IsInstalledMode;
+
+    [ObservableProperty]
+    private bool _autoUpdateApp = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckForAppUpdates))]
+    private bool _isCheckingAppUpdate;
+
+    [ObservableProperty]
+    private string _appUpdateStatusText = AppUpdateService.PortableStatusMessage;
+
+    [ObservableProperty]
+    private string _appUpdateLastCheckedText = "Zatím nezkontrolováno";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppUpdateWarning))]
+    private string? _appUpdateWarningMessage;
+
+    public bool HasAppUpdateWarning => !string.IsNullOrWhiteSpace(AppUpdateWarningMessage);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReadyAppUpdate))]
+    [NotifyPropertyChangedFor(nameof(ReadyAppUpdateBannerText))]
+    [NotifyPropertyChangedFor(nameof(CanRestartAndApplyAppUpdate))]
+    private string? _readyAppUpdateVersion;
+
+    public bool HasReadyAppUpdate => !string.IsNullOrWhiteSpace(ReadyAppUpdateVersion);
+
+    public string ReadyAppUpdateBannerText => HasReadyAppUpdate
+        ? $"Nová verze {ReadyAppUpdateVersion} je připravená"
+        : string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvailableAppUpdateToDownload))]
+    [NotifyPropertyChangedFor(nameof(AvailableAppUpdateText))]
+    private string? _availableAppUpdateVersion;
+
+    public bool HasAvailableAppUpdateToDownload =>
+        !string.IsNullOrWhiteSpace(AvailableAppUpdateVersion) && !HasReadyAppUpdate;
+
+    public string AvailableAppUpdateText => HasAvailableAppUpdateToDownload
+        ? $"Je dostupná nová verze {AvailableAppUpdateVersion}"
+        : string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPortableImportMessage))]
+    private string? _portableImportMessage;
+
+    public bool HasPortableImportMessage => !string.IsNullOrWhiteSpace(PortableImportMessage);
+
+    public bool CanCheckForAppUpdates => IsInstalledMode && !IsCheckingAppUpdate;
+
+    public bool CanRestartAndApplyAppUpdate => HasReadyAppUpdate && !_isAnyWorkRunning();
+
+    public string TargetDataDirectory => _targetDataDirectoryProvider();
+
+    partial void OnAutoUpdateAppChanged(bool value)
+    {
+        if (_settingsStore.Current.AutoUpdateApp != value)
+        {
+            _settingsStore.Update(s => s with { AutoUpdateApp = value });
+        }
+    }
+
+    public void NotifyWorkRunningChanged()
+    {
+        OnPropertyChanged(nameof(CanRestartAndApplyAppUpdate));
+        RestartAndApplyAppUpdateCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheckForAppUpdates))]
+    public async Task CheckForAppUpdatesManualAsync()
+    {
+        await CheckForAppUpdatesAsync(isManualCheck: true);
+    }
+
+    public async Task CheckForAppUpdatesAsync(bool isManualCheck, CancellationToken cancellationToken = default)
+    {
+        if (!IsInstalledMode || _appUpdateService is null)
+        {
+            AppUpdateStatusText = AppUpdateService.PortableStatusMessage;
+            return;
+        }
+
+        if (IsCheckingAppUpdate)
+        {
+            return;
+        }
+
+        IsCheckingAppUpdate = true;
+        CheckForAppUpdatesManualCommand.NotifyCanExecuteChanged();
+        try
+        {
+            var result = await _appUpdateService.CheckForUpdatesAsync(
+                autoDownload: AutoUpdateApp,
+                isManualCheck: isManualCheck,
+                cancellationToken: cancellationToken);
+
+            AppUpdateLastCheckedText = SecurityViewModel.FormatLocalDateTime(_utcNowProvider());
+
+            switch (result.Status)
+            {
+                case AppUpdateCheckStatus.UpToDate:
+                    AppUpdateWarningMessage = null;
+                    AvailableAppUpdateVersion = null;
+                    AppUpdateStatusText = result.Message;
+                    break;
+
+                case AppUpdateCheckStatus.UpdateAvailableNotDownloaded:
+                    AppUpdateWarningMessage = null;
+                    AvailableAppUpdateVersion = result.TargetVersion;
+                    AppUpdateStatusText = result.Message;
+                    break;
+
+                case AppUpdateCheckStatus.UpdateReadyToInstall:
+                    AppUpdateWarningMessage = null;
+                    AvailableAppUpdateVersion = null;
+                    ReadyAppUpdateVersion = result.TargetVersion;
+                    AppUpdateStatusText = result.Message;
+                    break;
+
+                case AppUpdateCheckStatus.UnsignedOrInvalidSignature:
+                    AppUpdateWarningMessage = result.Message;
+                    AppUpdateStatusText = result.Message;
+                    break;
+
+                case AppUpdateCheckStatus.NetworkError:
+                    if (!result.IsSilentFailure)
+                    {
+                        AppUpdateStatusText = result.Message;
+                    }
+                    break;
+
+                default:
+                    AppUpdateStatusText = result.Message;
+                    break;
+            }
+        }
+        finally
+        {
+            IsCheckingAppUpdate = false;
+            CheckForAppUpdatesManualCommand.NotifyCanExecuteChanged();
+            RestartAndApplyAppUpdateCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    [RelayCommand]
+    public async Task DownloadAppUpdateAsync()
+    {
+        if (!IsInstalledMode || _appUpdateService is null || IsCheckingAppUpdate)
+        {
+            return;
+        }
+
+        IsCheckingAppUpdate = true;
+        CheckForAppUpdatesManualCommand.NotifyCanExecuteChanged();
+        try
+        {
+            var result = await _appUpdateService.DownloadAvailableUpdateAsync();
+            if (result.Status == AppUpdateCheckStatus.UpdateReadyToInstall)
+            {
+                AvailableAppUpdateVersion = null;
+                ReadyAppUpdateVersion = result.TargetVersion;
+                AppUpdateStatusText = result.Message;
+                AppUpdateWarningMessage = null;
+            }
+            else
+            {
+                AppUpdateStatusText = result.Message;
+            }
+        }
+        finally
+        {
+            IsCheckingAppUpdate = false;
+            CheckForAppUpdatesManualCommand.NotifyCanExecuteChanged();
+            RestartAndApplyAppUpdateCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRestartAndApplyAppUpdate))]
+    public void RestartAndApplyAppUpdate()
+    {
+        if (_appUpdateService is null)
+        {
+            return;
+        }
+
+        if (_isAnyWorkRunning())
+        {
+            AppUpdateStatusText = "Aktualizace proběhne po dokončení běžící operace.";
+            return;
+        }
+
+        _appUpdateService.TryApplyUpdateAndRestart(_isAnyWorkRunning);
+    }
+
+    public bool TryScheduleAppUpdateOnExit()
+    {
+        if (_appUpdateService is null || !HasReadyAppUpdate)
+        {
+            return false;
+        }
+
+        return _appUpdateService.TryScheduleApplyOnExit(_isAnyWorkRunning);
+    }
+
+    public PortableImportResult ImportPortableData(string sourceDirectory, bool overwriteExisting)
+    {
+        var result = PortableDataImporter.Import(sourceDirectory, _targetDataDirectoryProvider(), overwriteExisting);
+        PortableImportMessage = result.Message;
+        if (result.Status == PortableImportStatus.Succeeded)
+        {
+            _onDataImported?.Invoke();
+        }
+
+        return result;
+    }
 
     [RelayCommand]
     public void SetBackupMode(string? mode)

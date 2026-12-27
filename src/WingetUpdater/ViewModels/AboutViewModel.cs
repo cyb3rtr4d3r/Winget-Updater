@@ -59,7 +59,8 @@ public sealed partial class AboutViewModel : ObservableObject
     public IReadOnlyList<LibraryLicenseInfo> Libraries { get; } =
     [
         new LibraryLicenseInfo("WPF-UI", "MIT"),
-        new LibraryLicenseInfo("CommunityToolkit.Mvvm", "MIT")
+        new LibraryLicenseInfo("CommunityToolkit.Mvvm", "MIT"),
+        new LibraryLicenseInfo("Velopack", "MIT")
     ];
 
     [RelayCommand]

@@ -6,9 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>WingetUpdater.Program</StartupObject>
     <AssemblyName>WingetUpdater</AssemblyName>
     <RootNamespace>WingetUpdater</RootNamespace>
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
     <Product>Winget-Updater</Product>
     <Description>Moderní desktopová aplikace pro správu aktualizací přes winget</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
@@ -22,6 +24,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="WPF-UI" Version="4.0.2" />
   </ItemGroup>
 

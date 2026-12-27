@@ -17,18 +17,26 @@ public sealed class SettingsService : ISettingsService
 
     private readonly string _fallbackSettingsFilePath;
 
-    public SettingsService(string? settingsFilePath = null, string? fallbackSettingsFilePath = null)
+    public SettingsService(
+        string? settingsFilePath = null,
+        string? fallbackSettingsFilePath = null,
+        bool? isInstalledOverride = null)
     {
-        SettingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
-            ? Path.Combine(AppContext.BaseDirectory, SettingsFileName)
-            : settingsFilePath;
+        if (string.IsNullOrWhiteSpace(settingsFilePath) && string.IsNullOrWhiteSpace(fallbackSettingsFilePath))
+        {
+            bool isInstalled = isInstalledOverride ?? AppDataPaths.DetectIsInstalled();
+            (SettingsFilePath, _fallbackSettingsFilePath) = AppDataPaths.ResolveSettingsPaths(isInstalled);
+        }
+        else
+        {
+            SettingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
+                ? Path.Combine(AppContext.BaseDirectory, SettingsFileName)
+                : settingsFilePath;
 
-        _fallbackSettingsFilePath = string.IsNullOrWhiteSpace(fallbackSettingsFilePath)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Winget-Updater",
-                SettingsFileName)
-            : fallbackSettingsFilePath;
+            _fallbackSettingsFilePath = string.IsNullOrWhiteSpace(fallbackSettingsFilePath)
+                ? Path.Combine(AppDataPaths.LocalAppDataFolder, SettingsFileName)
+                : fallbackSettingsFilePath;
+        }
     }
 
     public string SettingsFilePath { get; }

@@ -228,6 +228,117 @@
                 </StackPanel>
             </Border>
 
+            <!-- Aktualizace aplikace (F6.4–F6.9) -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Aktualizace aplikace"
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Settings.AppVersionText}"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Portable mode notice (F6.8) -->
+                    <TextBlock Text="Přenosná verze se neaktualizuje sama"
+                               Visibility="{Binding Settings.IsPortableMode, Converter={StaticResource BoolToVis}}"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                    <!-- Installed mode controls (F6.5, F6.6, F6.7, F6.9) -->
+                    <StackPanel Visibility="{Binding Settings.IsInstalledMode, Converter={StaticResource BoolToVis}}">
+                        <CheckBox Content="Aktualizovat aplikaci automaticky"
+                                  IsChecked="{Binding Settings.AutoUpdateApp}"
+                                  Margin="0,0,0,8" />
+
+                        <TextBlock FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Margin="0,0,0,2">
+                            <Run Text="Poslední kontrola: " />
+                            <Run Text="{Binding Settings.AppUpdateLastCheckedText, Mode=OneWay}" />
+                        </TextBlock>
+
+                        <TextBlock Text="{Binding Settings.AppUpdateStatusText}"
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,8" />
+
+                        <TextBlock Text="{Binding Settings.AppUpdateWarningMessage}"
+                                   Visibility="{Binding Settings.HasAppUpdateWarning, Converter={StaticResource BoolToVis}}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource FindingImportantBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,8" />
+
+                        <WrapPanel Orientation="Horizontal" Margin="0,2,0,10">
+                            <ui:Button Content="Zkontrolovat aktualizace"
+                                       Command="{Binding Settings.CheckForAppUpdatesManualCommand}"
+                                       Padding="12,6"
+                                       Margin="0,0,8,0" />
+                            <ui:Button Content="Stáhnout aktualizaci"
+                                       Command="{Binding Settings.DownloadAppUpdateCommand}"
+                                       Visibility="{Binding Settings.HasAvailableAppUpdateToDownload, Converter={StaticResource BoolToVis}}"
+                                       Appearance="Primary"
+                                       Padding="12,6"
+                                       Margin="0,0,8,0" />
+                            <ui:Button Content="Restartovat a aktualizovat"
+                                       Command="{Binding Settings.RestartAndApplyAppUpdateCommand}"
+                                       Visibility="{Binding Settings.HasReadyAppUpdate, Converter={StaticResource BoolToVis}}"
+                                       Appearance="Primary"
+                                       Padding="12,6" />
+                        </WrapPanel>
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,2,0,10" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Převzít nastavení z přenosné verze"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Zkopíruje settings-wpf.json a audit-log.jsonl bez úpravy zdrojové složky."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Settings.PortableImportMessage}"
+                                           Visibility="{Binding Settings.HasPortableImportMessage, Converter={StaticResource BoolToVis}}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AppAccentBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                            <ui:Button Grid.Column="1"
+                                       Content="Vybrat složku"
+                                       Click="ImportPortableDataButton_Click"
+                                       Appearance="Secondary"
+                                       VerticalAlignment="Center"
+                                       Padding="12,6" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- O aplikaci -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"

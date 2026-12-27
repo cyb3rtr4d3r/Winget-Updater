@@ -42,6 +42,7 @@ public sealed partial class AuditLogItemViewModel : ObservableObject
         "pin" => "Připnutí",
         "unpin" => "Odepnutí",
         "audit" => "Audit",
+        "app-update" => "Samoaktualizace",
         _ => Entry.Action
     };
 

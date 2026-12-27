@@ -21,29 +21,36 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Fluent Title Bar -->
         <ui:TitleBar Grid.Row="0"
-                     Title="Winget-Updater"
                      Height="42">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.png" Width="20" Height="20" />
             </ui:TitleBar.Icon>
             <ui:TitleBar.Header>
-                <Grid Margin="6,0,12,0" VerticalAlignment="Center">
+                <Grid Margin="4,0,12,0" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
+                               Text="Winget-Updater"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               FontSize="12.5"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
                                Text="·"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                FontSize="12.5"
                                VerticalAlignment="Center"
-                               Margin="0,0,6,0" />
-                    <TextBlock Grid.Column="1"
+                               Margin="6,0" />
+                    <TextBlock Grid.Column="2"
                                Text="{Binding ComputerName}"
                                ToolTip="{Binding ComputerName}"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -78,9 +85,62 @@
             </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
+        <!-- Subtle App Self-Update Ready Banner (F6.6) -->
+        <Border Grid.Row="1"
+                Visibility="{Binding Settings.HasReadyAppUpdate, Converter={StaticResource BoolToVis}}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="ArrowSync20"
+                                   Foreground="{DynamicResource AppAccentBrush}"
+                                   FontSize="15"
+                                   Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Settings.ReadyAppUpdateBannerText}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <ui:Button Grid.Column="1"
+                           Content="Restartovat a aktualizovat"
+                           Command="{Binding Settings.RestartAndApplyAppUpdateCommand}"
+                           Appearance="Primary"
+                           Padding="12,4"
+                           FontSize="12" />
+            </Grid>
+        </Border>
+
+        <!-- Unsigned Release Warning Banner (F6.7) -->
+        <Border Grid.Row="2"
+                Visibility="{Binding Settings.HasAppUpdateWarning, Converter={StaticResource BoolToVis}}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,7">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="Warning20"
+                               Foreground="{DynamicResource FindingImportantBrush}"
+                               FontSize="15"
+                               Margin="0,0,8,0" />
+                <TextBlock Text="{Binding Settings.AppUpdateWarningMessage}"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource FindingImportantBrush}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
         <!-- NavigationView Shell -->
         <ui:NavigationView x:Name="RootNavigation"
-                           Grid.Row="1"
+                           Grid.Row="3"
                            IsBackButtonVisible="Collapsed"
                            IsPaneToggleVisible="True"
                            OpenPaneLength="200"

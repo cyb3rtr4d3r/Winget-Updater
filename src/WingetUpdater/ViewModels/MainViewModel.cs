@@ -35,7 +35,8 @@ public sealed partial class MainViewModel : ObservableObject
         Action<Wpf.Ui.Appearance.ApplicationTheme, string>? applyAppearanceAction = null,
         Func<DateTimeOffset>? utcNowProvider = null,
         ISystemMetricsService? systemMetricsService = null,
-        IBackupStatusSource? backupStatusSource = null)
+        IBackupStatusSource? backupStatusSource = null,
+        IAppUpdateService? appUpdateService = null)
     {
         _wingetService = wingetService;
         var resolvedSettingsService = settingsService ?? new SettingsService();
@@ -46,12 +47,32 @@ public sealed partial class MainViewModel : ObservableObject
 
         AppVersionText = ResolveAppVersion();
 
-        Settings = new SettingsViewModel(_settingsStore, AppVersionText, applyAppearanceAction);
+        var resolvedUpdateService = appUpdateService ?? new AppUpdateService(
+            auditLogService: _auditLogService,
+            utcNowProvider: _utcNowProvider,
+            onAuditRecorded: () => History?.Refresh(),
+            currentVersionText: AppVersionText);
+
+        string dataDir = Path.GetDirectoryName(resolvedSettingsService.SettingsFilePath) ?? AppContext.BaseDirectory;
+
+        Settings = new SettingsViewModel(
+            _settingsStore,
+            AppVersionText,
+            applyAppearanceAction,
+            resolvedUpdateService,
+            isAnyWorkRunning: () => IsAnyWorkRunning,
+            utcNowProvider: _utcNowProvider,
+            targetDataDirectoryProvider: () => dataDir,
+            onDataImported: () => History?.Refresh());
         Settings.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SettingsViewModel.IsDarkTheme))
             {
                 OnPropertyChanged(nameof(IsDarkTheme));
+            }
+            if (e.PropertyName == nameof(SettingsViewModel.AppUpdateStatusText) && About is not null)
+            {
+                About.SelfUpdateStatusText = Settings.AppUpdateStatusText;
             }
         };
 
@@ -78,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (e.PropertyName is nameof(SecurityViewModel.IsAuditRunning))
             {
                 OnPropertyChanged(nameof(IsAnyWorkRunning));
+                Settings.NotifyWorkRunningChanged();
             }
         };
 
@@ -117,7 +139,9 @@ public sealed partial class MainViewModel : ObservableObject
         Findings = new FindingsViewModel(this, Security, Home, _utcNowProvider);
         About = new AboutViewModel(
             AppVersionText,
-            () => Path.GetDirectoryName(resolvedSettingsService.SettingsFilePath) ?? AppContext.BaseDirectory);
+            () => dataDir,
+            isInstalledMode: Settings.IsInstalledMode,
+            initialSelfUpdateStatus: Settings.AppUpdateStatusText);
 
         History.Refresh();
     }
@@ -424,7 +448,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsLoadingChanged(bool value) => History.NotifyBusyStateChanged();
 
-    partial void OnIsUpdatingChanged(bool value) => History.NotifyBusyStateChanged();
+    partial void OnIsUpdatingChanged(bool value)
+    {
+        History.NotifyBusyStateChanged();
+        Settings.NotifyWorkRunningChanged();
+    }
 
     partial void OnSearchTextChanged(string value)
     {

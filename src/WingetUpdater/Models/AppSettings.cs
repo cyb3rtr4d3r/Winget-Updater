@@ -18,6 +18,7 @@ public sealed record AppSettings
     public string AccentSource { get; init; } = "app";
     public string BackupMode { get; init; } = "auto";
     public int BackupMaxAgeDays { get; init; } = 3;
+    public bool AutoUpdateApp { get; init; } = true;
 
     public static string NormalizeAccentSource(string? value)
     {

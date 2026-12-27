@@ -28,18 +28,24 @@ public sealed class AuditLogService : IAuditLogService
     public AuditLogService(
         string? logFilePath = null,
         string? fallbackLogFilePath = null,
-        long maxFileSizeBytes = DefaultMaxFileSizeBytes)
+        long maxFileSizeBytes = DefaultMaxFileSizeBytes,
+        bool? isInstalledOverride = null)
     {
-        LogFilePath = string.IsNullOrWhiteSpace(logFilePath)
-            ? Path.Combine(AppContext.BaseDirectory, LogFileName)
-            : logFilePath;
+        if (string.IsNullOrWhiteSpace(logFilePath) && string.IsNullOrWhiteSpace(fallbackLogFilePath))
+        {
+            bool isInstalled = isInstalledOverride ?? AppDataPaths.DetectIsInstalled();
+            (LogFilePath, _fallbackLogFilePath) = AppDataPaths.ResolveAuditLogPaths(isInstalled);
+        }
+        else
+        {
+            LogFilePath = string.IsNullOrWhiteSpace(logFilePath)
+                ? Path.Combine(AppContext.BaseDirectory, LogFileName)
+                : logFilePath;
 
-        _fallbackLogFilePath = string.IsNullOrWhiteSpace(fallbackLogFilePath)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Winget-Updater",
-                LogFileName)
-            : fallbackLogFilePath;
+            _fallbackLogFilePath = string.IsNullOrWhiteSpace(fallbackLogFilePath)
+                ? Path.Combine(AppDataPaths.LocalAppDataFolder, LogFileName)
+                : fallbackLogFilePath;
+        }
 
         _maxFileSizeBytes = maxFileSizeBytes > 0 ? maxFileSizeBytes : DefaultMaxFileSizeBytes;
         _activeLogFilePath = LogFilePath;

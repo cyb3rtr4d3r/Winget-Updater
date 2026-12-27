@@ -40,4 +40,38 @@ public partial class SettingsPage : Page
             await vm.Security.SetConfigPathAsync(null);
         }
     }
+
+    private void ImportPortableDataButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Vyberte složku s přenosnou verzí (settings-wpf.json / audit-log.jsonl)"
+        };
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            return;
+        }
+
+        var firstAttempt = vm.Settings.ImportPortableData(dialog.FolderName, overwriteExisting: false);
+        if (firstAttempt.Status == Services.PortableImportStatus.TargetAlreadyExistsRequiresConfirmation)
+        {
+            var confirm = MessageBox.Show(
+                "V cílové složce dat už existuje nastavení nebo historie. Chcete existující soubory přepsat? Zdrojová složka zůstane beze změny.",
+                "Přepsat existující data?",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                vm.Settings.ImportPortableData(dialog.FolderName, overwriteExisting: true);
+            }
+        }
+    }
 }
