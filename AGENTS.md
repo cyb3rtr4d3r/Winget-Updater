@@ -9,6 +9,7 @@ Tento soubor platí automaticky pro všechny konverzace a agenty pracující v t
 
 ## 2. Monorepo na jedné větvi `main`
 - **Nepřepínej git větve** (obě vývojové konverzace sdílejí stejnou lokální složku na Google Disku).
+- **Do `main` se nezapisuje přímo.** Hotové commity pošli bez přepnutí větve: `git push origin HEAD:refs/heads/agy/<téma>`. Pull request otevírá a slučuje (merge commit) vlastník; potom `git pull --ff-only`.
 - Každá vývojová konverzace commituje **pouze své soubory** a používá konvenční prefix:
   - WPF-UI: `src/WingetUpdater/`, `tests/WingetUpdater.Tests/` → `feat(wpf):`, `fix(wpf):`, `test(wpf):`
   - Tauri v2: `tauri-app/` → `feat(tauri):`, `fix(tauri):`, `test(tauri):`
