@@ -25,6 +25,8 @@ public sealed partial class SecurityViewModel : ObservableObject
     private readonly Action<string?> _onConfigPathChanged;
     private readonly IAuditLogService? _auditLogService;
     private readonly Action? _onAuditRecorded;
+    private readonly Func<string?> _automaticConfigPathProvider;
+    private readonly Action _onAutomaticSelected;
     private readonly TimeSpan _auditTimeout;
     private readonly TimeSpan _auditPollInterval;
 
@@ -42,15 +44,26 @@ public sealed partial class SecurityViewModel : ObservableObject
         TimeSpan? auditTimeout = null,
         TimeSpan? auditPollInterval = null,
         IAuditLogService? auditLogService = null,
-        Action? onAuditRecorded = null)
+        Action? onAuditRecorded = null,
+        string? mode = null,
+        Func<string?>? automaticConfigPathProvider = null,
+        Action? onAutomaticSelected = null)
     {
+        _automaticConfigPathProvider = automaticConfigPathProvider ?? (() => null);
+        _onAutomaticSelected = onAutomaticSelected ?? (() => { });
+        _configMode = AppSettings.NormalizeSecurityAgentMode(mode, initialConfigPath);
         _service = service;
         _onConfigPathChanged = onConfigPathChanged ?? (_ => { });
         _auditLogService = auditLogService;
         _onAuditRecorded = onAuditRecorded;
         _auditTimeout = auditTimeout ?? DefaultAuditTimeout;
         _auditPollInterval = auditPollInterval ?? DefaultAuditPollInterval;
-        _configFilePath = string.IsNullOrWhiteSpace(initialConfigPath) ? null : initialConfigPath.Trim();
+        _configFilePath = _configMode switch
+        {
+            "auto" => _automaticConfigPathProvider(),
+            "file" => initialConfigPath?.Trim(),
+            _ => null
+        };
         IsRunningAsAdministrator = _service.IsRunningAsAdministrator();
     }
 
@@ -68,7 +81,28 @@ public sealed partial class SecurityViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsConfigured))]
     [NotifyPropertyChangedFor(nameof(ShowUnconfiguredState))]
     [NotifyPropertyChangedFor(nameof(ConfigFileDisplay))]
+    [NotifyPropertyChangedFor(nameof(ConfigModeText))]
     private string? _configFilePath;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAutomaticMode))]
+    [NotifyPropertyChangedFor(nameof(CanUseAutomaticMode))]
+    [NotifyPropertyChangedFor(nameof(CanDisconnect))]
+    [NotifyPropertyChangedFor(nameof(ConfigModeText))]
+    private string _configMode;
+
+    public bool IsAutomaticMode => ConfigMode == "auto";
+
+    public bool CanUseAutomaticMode => !IsAutomaticMode;
+
+    public bool CanDisconnect => ConfigMode != "off";
+
+    public string ConfigModeText => ConfigMode switch
+    {
+        "auto" => IsConfigured ? "Automaticky" : "Automaticky – audit na tomto počítači nenalezen",
+        "file" => "Ručně vybraný soubor",
+        _ => "Odpojeno"
+    };
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ConfigFilePath);
 
@@ -223,16 +257,28 @@ public sealed partial class SecurityViewModel : ObservableObject
         }
     }
 
-    public async Task SetConfigPathAsync(string? path)
+    /// <summary>Uses a manually chosen file; <c>null</c> disconnects the audit.</summary>
+    public Task SetConfigPathAsync(string? path)
+    {
+        string? normalized = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+        return SwitchConfigAsync(normalized is null ? "off" : "file", normalized, () => _onConfigPathChanged(normalized));
+    }
+
+    /// <summary>Uses the configuration registered by the audit installer, also when it appears later.</summary>
+    [RelayCommand]
+    public Task UseAutomaticConfigAsync() =>
+        SwitchConfigAsync("auto", _automaticConfigPathProvider(), _onAutomaticSelected);
+
+    private async Task SwitchConfigAsync(string mode, string? path, Action save)
     {
         CancelAudit();
         _configGeneration++;
         _refreshCts?.Cancel();
         _inFlightRefreshTask = null;
 
-        string? normalized = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-        ConfigFilePath = normalized;
-        _onConfigPathChanged(normalized);
+        ConfigMode = mode;
+        ConfigFilePath = path;
+        save();
 
         if (IsConfigured)
         {
@@ -250,6 +296,11 @@ public sealed partial class SecurityViewModel : ObservableObject
         if (_inFlightRefreshTask is { IsCompleted: false } existing)
         {
             return existing;
+        }
+
+        if (IsAutomaticMode && !IsAuditRunning)
+        {
+            ConfigFilePath = _automaticConfigPathProvider();
         }
 
         int generation = _configGeneration;
@@ -754,6 +805,7 @@ public sealed partial class SecurityViewModel : ObservableObject
             "Zastaralé programy",
             data.OutdatedCount.HasValue
                 ? data.OutdatedCount.Value.ToString(CultureInfo.InvariantCulture)
+                    + (data.UnknownCount > 0 ? $", neznámá verze: {data.UnknownCount}" : string.Empty)
                 : "nezjištěno",
             SecurityStateKind.None));
 

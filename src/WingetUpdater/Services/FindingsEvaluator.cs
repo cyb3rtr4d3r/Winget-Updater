@@ -26,7 +26,8 @@ public static class FindingsEvaluator
         string backupMode,
         int backupMaxAgeDays,
         DateTimeOffset nowUtc,
-        bool? deviceHasBatteryOverride = null)
+        bool? deviceHasBatteryOverride = null,
+        WingetCheck? wingetCheck = null)
     {
         string normalizedBackupMode = AppSettings.NormalizeBackupMode(backupMode);
         int normalizedMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(backupMaxAgeDays);
@@ -49,6 +50,9 @@ public static class FindingsEvaluator
         {
             EvaluateSecurityStatus(status, nowUtc, deviceHasBatteryOverride, findings, unknowns, caveats);
         }
+
+        var outdated = OutdatedPrograms.Select(status, wingetCheck, nowUtc);
+        EvaluateOutdatedPrograms(outdated, status is not null, findings, unknowns);
 
         if (string.Equals(normalizedBackupMode, "auto", StringComparison.Ordinal))
         {
@@ -99,7 +103,10 @@ public static class FindingsEvaluator
             unknowns,
             headline,
             reason,
-            isFullyClean);
+            isFullyClean)
+        {
+            UnknownVersionsText = outdated is { Unknown.Count: > 0 } ? OutdatedPrograms.FormatUnknown(outdated.Unknown) : null
+        };
     }
 
     private static void EvaluateSecurityStatus(
@@ -420,28 +427,50 @@ public static class FindingsEvaluator
                     "Zvážit výměnu baterie"));
             }
         }
+    }
 
-        // 14. Outdated packages count > 0
-        if (status.OutdatedCount is null)
+    private static void EvaluateOutdatedPrograms(
+        OutdatedPrograms? outdated,
+        bool hasAudit,
+        List<SecurityFinding> findings,
+        List<string> unknowns)
+    {
+        if (outdated is null)
         {
-            unknowns.Add("Zastaralé programy");
-        }
-        else if (status.OutdatedCount.Value > 0)
-        {
-            int count = status.OutdatedCount.Value;
-            string title = count switch
+            if (hasAudit)
             {
-                1 => "1 zastaralý program podle auditu",
-                <= 4 => string.Create(CultureInfo.InvariantCulture, $"{count} zastaralé programy podle auditu"),
-                _ => string.Create(CultureInfo.InvariantCulture, $"{count} zastaralých programů podle auditu")
-            };
+                unknowns.Add("Zastaralé programy");
+            }
 
-            findings.Add(new SecurityFinding(
-                FindingSeverity.Warning,
-                title,
-                "Aktualizovat na stránce Aktualizace",
-                HasUpdatesAction: true));
+            return;
         }
+
+        int count = outdated.CountOnly ?? outdated.Known.Count;
+        if (count <= 0)
+        {
+            return;
+        }
+
+        string title = count switch
+        {
+            1 => "1 zastaralý program",
+            <= 4 => string.Create(CultureInfo.InvariantCulture, $"{count} zastaralé programy"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{count} zastaralých programů")
+        };
+        bool countOnly = outdated.CountOnly is not null;
+
+        findings.Add(new SecurityFinding(
+            FindingSeverity.Warning,
+            countOnly ? $"{title} podle auditu" : title,
+            "Aktualizovat na stránce Aktualizace",
+            Detail: countOnly
+                ? "Názvy programů starší skript auditu nepředává."
+                : OutdatedPrograms.Preview(outdated.Known),
+            DetailTooltip: countOnly
+                ? null
+                : string.Join(Environment.NewLine, outdated.Known.Select(OutdatedPrograms.Describe)),
+            HasUpdatesAction: true,
+            SourceText: outdated.SourceText));
     }
 
     private static void EvaluateFirewallProfile(

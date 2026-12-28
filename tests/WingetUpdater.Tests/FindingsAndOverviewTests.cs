@@ -572,7 +572,7 @@ public sealed class FindingsAndOverviewTests
 
     private sealed class EmptyWingetService : IWingetService
     {
-        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<WingetPackage>>([]);
 
         public Task<IReadOnlyList<WingetPin>> GetPinnedPackagesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)

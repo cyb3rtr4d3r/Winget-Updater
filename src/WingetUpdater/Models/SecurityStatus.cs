@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace WingetUpdater.Models;
 
 public enum SecurityStateKind
@@ -11,6 +13,8 @@ public enum SecurityStateKind
 
 public sealed record SecurityStatus
 {
+    private readonly IReadOnlyList<OutdatedProgram>? _outdated;
+
     public int? Schema { get; init; }
     public string? Device { get; init; }
     public SecurityLastAttempt? LastAttempt { get; init; }
@@ -26,12 +30,41 @@ public sealed record SecurityStatus
     public int? OutdatedCount { get; init; }
     public int? CollectErrors { get; init; }
 
+    /// <summary>Programs with an available upgrade. <c>null</c> = not determined, empty = nothing to upgrade.</summary>
+    public IReadOnlyList<OutdatedProgram>? Outdated
+    {
+        get => _outdated;
+        init
+        {
+            _outdated = value;
+            OutdatedReported = true;
+        }
+    }
+
+    /// <summary>False when the audit script is older and does not write <see cref="Outdated"/> at all.</summary>
+    [JsonIgnore]
+    public bool OutdatedReported { get; private init; }
+
+    public int? UnknownCount { get; init; }
+
+    /// <summary>Time of the last successful winget query, not of the audit run.</summary>
+    public DateTimeOffset? OutdatedCheckedAt { get; init; }
+
     // Optional Computer Health fields (F5.14, schema 1)
     public IReadOnlyList<SecurityDiskHealth>? Disks { get; init; }
     public SecurityCrashSummary? Crashes { get; init; }
     public bool? SecureBoot { get; init; }
     public SecurityTpmInfo? Tpm { get; init; }
     public SecurityBatteryHealth? Battery { get; init; }
+}
+
+public sealed record OutdatedProgram
+{
+    public string? Id { get; init; }
+    public string? Name { get; init; }
+    public string? Current { get; init; }
+    public string? Available { get; init; }
+    public bool? VersionKnown { get; init; }
 }
 
 public sealed record SecurityLastAttempt

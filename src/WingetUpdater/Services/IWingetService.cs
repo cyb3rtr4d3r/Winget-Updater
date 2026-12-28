@@ -5,7 +5,6 @@ namespace WingetUpdater.Services;
 public interface IWingetService
 {
     Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
-        bool includeUnknown,
         Action<string>? onLog = null,
         CancellationToken cancellationToken = default);
 

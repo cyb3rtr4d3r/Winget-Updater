@@ -30,6 +30,13 @@ public sealed partial class FindingsViewModel : ObservableObject
         _security.PropertyChanged += OnSecurityPropertyChanged;
         _home.BackupSnapshotChanged += Reevaluate;
         _main.Settings.BackupSettingsChanged += Reevaluate;
+        _main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.LastWingetCheck))
+            {
+                Reevaluate();
+            }
+        };
 
         Reevaluate();
     }
@@ -67,6 +74,12 @@ public sealed partial class FindingsViewModel : ObservableObject
 
     public bool HasUnknownItems => !string.IsNullOrWhiteSpace(UnknownSummaryText);
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnknownVersions))]
+    private string? _unknownVersionsText;
+
+    public bool HasUnknownVersions => !string.IsNullOrWhiteSpace(UnknownVersionsText);
+
     public bool ShowSecurityUnconfiguredNote => !_security.IsConfigured;
 
     public string AuditHeaderText => _security.IsConfigured
@@ -84,7 +97,8 @@ public sealed partial class FindingsViewModel : ObservableObject
             backup: _home.BackupSnapshot,
             backupMode: _main.Settings.BackupMode,
             backupMaxAgeDays: _main.Settings.BackupMaxAgeDays,
-            nowUtc: _utcNowProvider());
+            nowUtc: _utcNowProvider(),
+            wingetCheck: _main.LastWingetCheck);
 
         Findings.Clear();
         foreach (var f in result.Findings)
@@ -97,6 +111,7 @@ public sealed partial class FindingsViewModel : ObservableObject
         SummaryReason = result.SummaryReason;
         IsFullyClean = result.IsFullyClean;
         UnknownSummaryText = result.UnknownSummaryText;
+        UnknownVersionsText = result.UnknownVersionsText;
 
         OnPropertyChanged(nameof(ShowSecurityUnconfiguredNote));
         OnPropertyChanged(nameof(AuditHeaderText));

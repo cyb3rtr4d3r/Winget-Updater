@@ -4,7 +4,6 @@ public sealed record AppSettings
 {
     public bool UseSilent { get; init; } = true;
     public bool AcceptPackageAgreements { get; init; } = true;
-    public bool IncludeUnknown { get; init; }
     public bool ShowPinned { get; init; } = true;
     public string ThemePreference { get; init; } = "System";
     public double? WindowWidth { get; init; }
@@ -15,10 +14,26 @@ public sealed record AppSettings
     public string SortColumn { get; init; } = "Name";
     public bool SortDescending { get; init; }
     public string? SecurityAgentConfig { get; init; }
+
+    /// <summary><c>auto</c>, <c>file</c> or <c>off</c>; missing in files written before v0.9.0.</summary>
+    public string? SecurityAgentMode { get; init; }
+
     public string AccentSource { get; init; } = "app";
     public string BackupMode { get; init; } = "auto";
     public int BackupMaxAgeDays { get; init; } = 3;
     public bool AutoUpdateApp { get; init; } = true;
+
+    /// <summary>Without a stored mode, a manually chosen file stays in use and everything else becomes automatic.</summary>
+    public static string NormalizeSecurityAgentMode(string? mode, string? configPath)
+    {
+        bool hasFile = !string.IsNullOrWhiteSpace(configPath);
+        return mode?.Trim().ToLowerInvariant() switch
+        {
+            "off" => "off",
+            "auto" => "auto",
+            _ => hasFile ? "file" : "auto"
+        };
+    }
 
     public static string NormalizeAccentSource(string? value)
     {

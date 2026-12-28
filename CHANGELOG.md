@@ -4,6 +4,19 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [Nevydáno]
+
+### Přidáno
+- **WPF-UI (`F8.1–F8.3`, Jednotné nálezy)**: nález o zastaralých programech uvádí názvy a verze (prvních 5, zbytek počtem) a svůj zdroj s časem. Bere novější z údajů: poslední úspěšnou kontrolu v aplikaci (`winget-check.json`), nebo audit. Po aktualizaci či připnutí programu se změní hned; neúspěšná kontrola starší platný údaj nepřepíše.
+- **WPF-UI (`F8.4`)**: aplikace najde konfiguraci auditu sama podle registru; Nastavení má stavy Automaticky / Ručně vybraný soubor / Odpojeno.
+
+### Změněno
+- **WPF-UI (`F8.2`, Neznámé verze)**: `winget` se volá vždy s `--include-unknown`. Programy, u kterých nelze zjistit nainstalovanou verzi, mají vlastní skupinu, nejsou předem vybrané a nepočítají se do odznaku, nálezu ani do „Aktualizovat vše“. Volba „Zahrnout neznámé verze“ odpadla, starší nastavení se načte bez chyby.
+- **WPF-UI / Odznak Aktualizace** nepočítá připnuté programy, stejně jako nález.
+
+### Opraveno
+- **Testy**: služba nastavení a záznamu s výslovně zadanou cestou už nesahá do složky uživatele.
+
 ## [0.8.2] - 2026-12-28
 
 ### Opraveno

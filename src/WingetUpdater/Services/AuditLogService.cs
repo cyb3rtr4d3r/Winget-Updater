@@ -42,8 +42,9 @@ public sealed class AuditLogService : IAuditLogService
                 ? Path.Combine(AppContext.BaseDirectory, LogFileName)
                 : logFilePath;
 
+            // An explicit path without a fallback never touches the user's own data.
             _fallbackLogFilePath = string.IsNullOrWhiteSpace(fallbackLogFilePath)
-                ? Path.Combine(AppDataPaths.LocalAppDataFolder, LogFileName)
+                ? LogFilePath
                 : fallbackLogFilePath;
         }
 

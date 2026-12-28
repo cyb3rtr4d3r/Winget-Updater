@@ -13,7 +13,7 @@ public sealed partial class PackageItemViewModel : ObservableObject
         _onSelectionChanged = onSelectionChanged;
         _isPinned = package.IsPinned;
         _pinType = package.PinType;
-        _isSelected = !package.IsPinned;
+        _isSelected = !package.IsPinned && package.IsVersionKnown;
     }
 
     public WingetPackage Package { get; }
@@ -22,7 +22,12 @@ public sealed partial class PackageItemViewModel : ObservableObject
 
     public string Name => Package.Name;
     public string Id => Package.Id;
-    public string CurrentVersion => Package.CurrentVersion;
+    public string CurrentVersion => IsVersionKnown ? Package.CurrentVersion : "neznámá";
+    public bool IsVersionKnown => Package.IsVersionKnown;
+
+    /// <summary>Heading of the list group; empty for the main group.</summary>
+    public string GroupName => IsVersionKnown ? string.Empty : "Nelze zjistit nainstalovanou verzi";
+
     public string AvailableVersion => Package.AvailableVersion;
     public string Source => string.IsNullOrWhiteSpace(Package.Source) ? "winget" : Package.Source;
 

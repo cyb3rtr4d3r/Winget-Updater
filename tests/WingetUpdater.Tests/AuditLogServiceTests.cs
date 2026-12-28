@@ -229,7 +229,6 @@ public class AuditLogServiceTests : IDisposable
     private sealed class SimpleFakeWingetService : IWingetService
     {
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
-            bool includeUnknown,
             Action<string>? onLog = null,
             CancellationToken cancellationToken = default)
         {

@@ -38,7 +38,7 @@ public class NavigationRedesignTests : IDisposable
         public List<string> UpgradedIds { get; } = [];
 
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
-            bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+            Action<string>? onLog = null, CancellationToken cancellationToken = default)
             => Task.FromResult(Packages);
 
         public Task<PackageUpgradeResult> UpgradePackageAsync(
@@ -336,7 +336,6 @@ public class NavigationRedesignTests : IDisposable
         var store = new AppSettingsStore(service);
 
         Assert.False(store.Current.UseSilent);
-        Assert.True(store.Current.IncludeUnknown);
         Assert.False(store.Current.ShowPinned);
         Assert.Equal("Light", store.Current.ThemePreference);
         Assert.Equal(1200, store.Current.WindowWidth);
@@ -852,7 +851,7 @@ public class NavigationRedesignTests : IDisposable
 
     private sealed class FailingPinWingetService(IReadOnlyList<WingetPackage> packages) : IWingetService
     {
-        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
             => Task.FromResult(packages);
         public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
             => Task.FromResult(new PackageUpgradeResult(true, 0));
@@ -910,7 +909,7 @@ public class NavigationRedesignTests : IDisposable
         public enum RefreshMode { Empty, ThrowError, Cancel }
         public RefreshMode Mode { get; set; } = RefreshMode.Empty;
 
-        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
         {
             return Mode switch
             {
@@ -932,7 +931,7 @@ public class NavigationRedesignTests : IDisposable
 
     private sealed class BlockingWingetService(IReadOnlyList<WingetPackage> packages, Task<PackageUpgradeResult> upgradeTask) : IWingetService
     {
-        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
             => Task.FromResult(packages);
         public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
             => upgradeTask;

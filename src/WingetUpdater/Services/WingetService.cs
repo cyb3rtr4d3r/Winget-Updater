@@ -10,7 +10,6 @@ public sealed class WingetService : IWingetService
     private const int ExitCodeUpdateNotApplicable = unchecked((int)0x8A15002B);
 
     public async Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
-        bool includeUnknown,
         Action<string>? onLog = null,
         CancellationToken cancellationToken = default)
     {
@@ -19,13 +18,9 @@ public sealed class WingetService : IWingetService
             "upgrade",
             "--accept-source-agreements",
             "--disable-interactivity",
-            "--include-pinned"
+            "--include-pinned",
+            "--include-unknown"
         };
-
-        if (includeUnknown)
-        {
-            args.Add("--include-unknown");
-        }
 
         onLog?.Invoke($"> winget {string.Join(' ', args)}");
 
@@ -91,7 +86,7 @@ public sealed class WingetService : IWingetService
             args.Add("--accept-package-agreements");
         }
 
-        if (options.IncludeUnknown)
+        if (!package.IsVersionKnown)
         {
             args.Add("--include-unknown");
         }
