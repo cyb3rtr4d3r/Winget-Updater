@@ -83,8 +83,8 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     Write-Host "=== 4. Balení Velopack (vpk $VpkVersion, bez delty) ===" -ForegroundColor Cyan
-    $vpkOut = & vpk --version 2>$null
-    if ($LASTEXITCODE -ne 0 -or ($vpkOut -notlike "*$VpkVersion*")) {
+    $vpkTool = dotnet tool list -g | Where-Object { $_ -match "^vpk\s+$([regex]::Escape($VpkVersion))\s" }
+    if (-not $vpkTool) {
         throw "Nástroj vpk ve verzi $VpkVersion nebyl nalezen. Nainstalujte jej: dotnet tool install -g vpk --version $VpkVersion"
     }
 
