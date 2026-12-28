@@ -113,7 +113,8 @@ public sealed class FindingAcknowledgementTests : IDisposable
 
         Assert.Single(Evaluate(status, acks, Now.AddDays(30).AddSeconds(-1)).Accepted);
         var expired = Evaluate(status, acks, Now.AddDays(30));
-        Assert.Equal(1, expired.FindingsCount);
+        Assert.Contains(expired.Findings, f => f.Code == FindingCodes.Bluescreens);
+        Assert.Empty(expired.Accepted);
         Assert.Empty(expired.Acknowledgements);
         Assert.Equal(1, Evaluate(status, acks, Now.AddDays(-2)).FindingsCount);
     }
