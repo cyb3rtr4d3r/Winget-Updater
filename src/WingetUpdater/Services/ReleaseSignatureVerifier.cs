@@ -13,10 +13,15 @@ public static class ReleaseSignatureVerifier
     /// <summary>
     /// Hardcoded trusted release public keys (primary and backup) as Base64-encoded
     /// SubjectPublicKeyInfo (SPKI) or PEM strings.
-    /// Intentionally empty until the repository owner generates signing keys;
-    /// an empty list causes all self-update manifests to be rejected.
+    /// A manifest is accepted when signed by any of them; an empty list rejects all manifests.
     /// </summary>
-    public static IReadOnlyList<string> TrustedPublicKeys { get; } = [];
+    public static IReadOnlyList<string> TrustedPublicKeys { get; } =
+    [
+        // Primary
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEgHFeKhsyuDgaioJpCOq/ESi4yq7yWD2XuRhPqqaHV7UG22euKpJR+m3PJuhYc+ztpE67ng7ESDdRXjCTZRaSNQ==",
+        // Backup (kept offline)
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiLSf+m7Sy5voAveQLGIYQftYqtlYlOvEjuaAuYccG3KK1VKBxmUKNaHQVTrJt6W0adKgNY1wvGq73WHGhreVZw=="
+    ];
 
     public static bool VerifySignature(
         ReadOnlySpan<byte> payload,

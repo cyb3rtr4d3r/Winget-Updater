@@ -10,7 +10,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
 - **WPF-UI (`F6.1–F6.9`, Samoaktualizace)**:
   - Integrace `Velopack` (`1.2.161`) s vlastním `Program.Main` (`VelopackApp.Build().SetAutoApplyOnStartup(false).Run()`), `packId = WingetUpdaterApp`.
   - Vlastní podepsaný zdroj `SignedGitHubUpdateSource` (`IUpdateSource`): stahuje `releases.win.json` a `releases.win.json.sig` pouze přes HTTPS (limit 1 MB, timeout), ověřuje ECDSA P-256 + SHA-256 podpis nad staženými bajty ještě před parsováním JSONu, vyžaduje shodu `PackageId`, pouze plné balíčky, 64znakový `SHA256` a bezpečný `FileName` bez cesty.
-  - Sdílený ověřovač `ReleaseSignatureVerifier` (seznam veřejných klíčů: hlavní + záložní; do vygenerování klíčů vlastníkem prázdný seznam) a nástroj `tools/ReleaseSigner` (`keygen` s PBKDF2 ≥ 600 000 iterací a skrytým zadáním hesla, `sign`, `verify`, `check-keys`) + vydávací skript `scripts/release.ps1 -Commit <SHA>`.
+  - Sdílený ověřovač `ReleaseSignatureVerifier` (seznam veřejných klíčů: hlavní + záložní) a nástroj `tools/ReleaseSigner` (`keygen` s PBKDF2 ≥ 600 000 iterací a skrytým zadáním hesla, `sign`, `verify`, `check-keys`) + vydávací skript `scripts/release.ps1 -Commit <SHA>`.
   - Odložená kontrola po startu, periodická kontrola po 24 h a ruční kontrola v Nastavení (`autoUpdateApp`, výchozí zapnuto); pruh *„Nová verze X je připravená“* s tlačítkem *„Restartovat a aktualizovat“* a výměna při ukončení (`WaitExitThenApplyUpdates` bez restartu), nikdy během běžící aktualizace balíčků nebo auditu.
   - Oddělení dat pro nainstalovanou (`%LOCALAPPDATA%\Winget-Updater`) a přenosnou verzi + nástroj *„Převzít nastavení z přenosné verze“* bez přepsání existujících dat bez potvrzení.
 - **WPF-UI (`F7.1–F7.7`, Nálezy a přehlednost)**:
@@ -21,7 +21,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
   - Stránka **O aplikaci** pod Nastavením: ikona, verze, krátké SHA sestavení, režim, .NET/Windows, stav samoaktualizace, vložený `CHANGELOG.md`, odkaz na GitHub, tlačítko *„Otevřít složku s daty“* a licence použitých knihoven.
 
 ### Opraveno
-- **WPF-UI / Revize před vydáním**: převzaté nastavení už nepřepíše uložení při zavření okna; úlohy Veeam Agent se rozliší podle skutečného tvaru zprávy; zaseknuté stahování se po limitu ukončí. Vydání vyžaduje dva různé veřejné klíče, commit z `main` a podpis ověřený klíči vestavěnými v aplikaci.
+- **WPF-UI / Revize před vydáním**: převzaté nastavení už nepřepíše uložení při zavření okna; úlohy Veeam Agent se rozliší podle skutečného tvaru zprávy; zaseknuté stahování se po limitu ukončí. Vydání vyžaduje dva různé veřejné klíče, commit z `main` a podpis ověřený klíči vestavěnými v aplikaci. `release.ps1` klonuje mimo složku artefaktů sestavení, projde i v repozitáři bez předchozího vydání a verzi `vpk` čte z `dotnet tool list`.
 - **WPF-UI / Repozitář**: Odstraněny napevno zapsané uživatelské cesty (`$env:USERPROFILE`), `.gitignore` doplněn o `*.p8` a `*.pem`, a `ApplyDynamicBrushes` nastavuje `NavigationViewSelectionIndicatorForeground` pro vlastní barvu.
 - **Testy**: Rozšířeno na **131 xUnit testů** (kompletní pokrytí pravidel `FindingsEvaluator`, Veeam zálohování, grafu `MetricSparkline`, podpisů ECDSA P-256, `SignedGitHubUpdateSource`, `AppUpdateService`, `AppDataPaths`, `PortableDataImporter` a STA vykreslení nových stránek).
 
