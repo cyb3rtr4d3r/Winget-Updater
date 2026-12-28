@@ -6,6 +6,7 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
       mc:Ignorable="d"
+      ScrollViewer.CanContentScroll="False"
       Title="Aktualizace"
       d:DataContext="{d:DesignInstance Type=vm:MainViewModel}">
     <Grid Margin="24,18,24,16">

@@ -4,6 +4,11 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.8.1] - 2026-12-28
+
+### Opraveno
+- **WPF-UI / Posouvání stránek**: `NavigationView` obaloval stránky vnějším posuvníkem s neomezenou výškou, takže vlastní posuvník stránky se nezobrazil a kolečko myši nereagovalo (Nastavení, Přehled, Nálezy, O aplikaci i dlouhé seznamy). Stránky mají `ScrollViewer.CanContentScroll="False"`; přidán test posouvání.
+
 ## [0.8.0] - 2026-12-27
 
 ### Přidáno
