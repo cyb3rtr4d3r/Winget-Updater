@@ -17,7 +17,8 @@ if (-not (Test-Path $PrivateKeyPath)) {
     throw "Soukromý klíč nebyl nalezen: $PrivateKeyPath"
 }
 
-$workRoot = Join-Path $env:LOCALAPPDATA "Winget-Updater-Build\release"
+# Must stay outside Winget-Updater-Build: MSBuild excludes everything under ArtifactsPath from compilation.
+$workRoot = Join-Path $env:LOCALAPPDATA "Winget-Updater-Release"
 $cloneDir = Join-Path $workRoot "repo"
 $publishDir = Join-Path $workRoot "publish"
 $releasesDir = Join-Path $workRoot "releases"
