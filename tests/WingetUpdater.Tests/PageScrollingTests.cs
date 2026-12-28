@@ -9,6 +9,7 @@ using WingetUpdater.Views.Pages;
 using Wpf.Ui.Animations;
 using Wpf.Ui.Controls;
 using Xunit;
+using static WingetUpdater.Tests.NavigationRedesignTests;
 
 namespace WingetUpdater.Tests;
 
