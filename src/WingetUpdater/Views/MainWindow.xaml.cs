@@ -21,13 +21,18 @@ public partial class MainWindow : FluentWindow
     private readonly AppPageProvider _pageProvider;
     private readonly DispatcherTimer _relativeTimeTimer;
     private readonly DispatcherTimer _telemetryTimer;
-    private readonly DispatcherTimer _backupTimer;
-    private readonly DispatcherTimer _appUpdateTimer;
+    private readonly DispatcherTimer _backgroundTimer;
+    private readonly BackgroundCoordinator _coordinator;
+    private readonly TrayIcon _trayIcon;
     private CancellationTokenSource? _appUpdateCts;
     private bool _isHomePageActive = true;
     private bool _isWatchingSystemTheme;
+    private bool _isExiting;
+    private bool _skipUpdateOnExit;
+    private bool _isReleased;
+    private AppPage _startPage = AppPage.Home;
 
-    public MainWindow()
+    public MainWindow(bool startInBackground = false)
     {
         InitializeComponent();
 
@@ -41,7 +46,11 @@ public partial class MainWindow : FluentWindow
             securityStatusService: new SecurityStatusService(),
             wingetCheckStore: new WingetCheckStore(Path.Combine(dataFolder, WingetCheckStore.FileName)),
             automaticConfigPathProvider: AutomaticConfigLocator.Find,
-            findingsStateStore: new FindingsStateStore(Path.Combine(dataFolder, FindingsStateStore.FileName)));
+            findingsStateStore: new FindingsStateStore(Path.Combine(dataFolder, FindingsStateStore.FileName)),
+            autoStartService: new AutoStartService(),
+            restartService: new RestartService(),
+            confirm: ConfirmRestart,
+            lastBootProvider: () => RestartService.LastBootUtc);
 
         DataContext = _viewModel;
 
@@ -67,7 +76,7 @@ public partial class MainWindow : FluentWindow
         };
         _relativeTimeTimer.Tick += (_, _) =>
         {
-            if (_isHomePageActive && WindowState != WindowState.Minimized)
+            if (_isHomePageActive && IsOnScreen)
             {
                 _viewModel.Home.RefreshRelativeTimes();
             }
@@ -79,40 +88,148 @@ public partial class MainWindow : FluentWindow
         };
         _telemetryTimer.Tick += async (_, _) =>
         {
-            if (_isHomePageActive && WindowState != WindowState.Minimized)
+            if (_isHomePageActive && IsOnScreen)
             {
                 await _viewModel.Home.SampleTelemetryTickAsync();
             }
         };
 
-        _backupTimer = new DispatcherTimer
+        using (var iconStream = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico")).Stream)
         {
-            Interval = TimeSpan.FromMinutes(15)
-        };
-        _backupTimer.Tick += async (_, _) =>
-        {
-            await _viewModel.Home.RefreshBackupStatusAsync();
-        };
+            _trayIcon = new TrayIcon(iconStream);
+        }
 
-        _appUpdateTimer = new DispatcherTimer
+        _trayIcon.OpenRequested += ShowFromBackground;
+        _trayIcon.CheckRequested += async () => await RunSafelyAsync(_coordinator!.CheckNowAsync);
+        _trayIcon.ExitRequested += ExitApplication;
+        _viewModel.Background.EnabledChanged += UpdateTrayIcon;
+        UpdateTrayIcon();
+
+        _coordinator = new BackgroundCoordinator(
+            _viewModel,
+            new BackgroundSchedule(DateTimeOffset.UtcNow, startInBackground),
+            isWindowHidden: () => !IsVisible,
+            notify: _trayIcon.Notify,
+            exitForUpdate: ExitForUpdate);
+        _backgroundTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromHours(24)
+            Interval = BackgroundSchedule.TickInterval
         };
-        _appUpdateTimer.Tick += async (_, _) =>
-        {
-            await CheckForAppUpdatesSafelyAsync();
-        };
+        _backgroundTimer.Tick += async (_, _) => await RunSafelyAsync(_coordinator.TickAsync);
+        _backgroundTimer.Start();
 
         RestoreWindowPlacement(_viewModel.CurrentSettings);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        IsVisibleChanged += (_, _) => UpdateDisplayRefresh();
         SizeChanged += MainWindow_SizeChanged;
         StateChanged += MainWindow_StateChanged;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
     }
 
     public MainViewModel ViewModel => _viewModel;
+
+    private bool IsOnScreen => IsVisible && WindowState != WindowState.Minimized;
+
+    /// <summary>Shows the window from the notification area or when the app is started again.</summary>
+    public void ShowFromBackground(AppPage? page = null)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        if (page is not null)
+        {
+            // A window that was never shown opens its first page only once it is loaded.
+            if (IsLoaded)
+            {
+                NavigateToPage(page.Value);
+            }
+            else
+            {
+                _startPage = page.Value;
+            }
+        }
+
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            SystemCommands.RestoreWindow(this);
+        }
+
+        Activate();
+    }
+
+    public void ExitApplication()
+    {
+        _isExiting = true;
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>Windows is signing out or shutting down: never keep the window open, never start replacing files.</summary>
+    public void PrepareForSessionEnd()
+    {
+        _isExiting = true;
+        _skipUpdateOnExit = true;
+    }
+
+    /// <summary>Stops timers and removes the icon. Safe to call repeatedly.</summary>
+    public void ReleaseResources()
+    {
+        if (_isReleased)
+        {
+            return;
+        }
+
+        _isReleased = true;
+        _relativeTimeTimer.Stop();
+        _backgroundTimer.Stop();
+        _appUpdateCts?.Cancel();
+        StopHomeTelemetry();
+        _trayIcon.Dispose();
+    }
+
+    // The updater is already waiting for this process to end.
+    private void ExitForUpdate()
+    {
+        _skipUpdateOnExit = true;
+        ReleaseResources();
+        ExitApplication();
+    }
+
+    private void UpdateTrayIcon()
+    {
+        if (!_isReleased)
+        {
+            _trayIcon.IsVisible = _viewModel.Background.IsEnabled;
+        }
+    }
+
+    private static bool ConfirmRestart(string question) =>
+        System.Windows.MessageBox.Show(
+            question,
+            "Restart počítače",
+            System.Windows.MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
+
+    private static async Task RunSafelyAsync(Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch
+        {
+            // Background work must never crash the application; it is repeated later.
+        }
+    }
 
     public void NavigateToPage(AppPage page)
     {
@@ -203,15 +320,12 @@ public partial class MainWindow : FluentWindow
         UpdateSystemThemeWatch(_viewModel.Settings.FollowSystemTheme);
         _viewModel.InitializeThemeState();
         UpdatePaneResponsiveness(ActualWidth);
-        RootNavigation.Navigate(typeof(HomePage));
-        _relativeTimeTimer.Start();
-        _backupTimer.Start();
-        _appUpdateTimer.Start();
-        StartHomeTelemetry();
+        NavigateToPage(_startPage);
+        UpdateDisplayRefresh();
+        _coordinator.MarkAllDone();
 
         // Load Security, Backup status, and delayed Self-Update check concurrently without delaying Updates refresh.
-        _ = LoadSecuritySafelyAsync();
-        _ = _viewModel.Home.RefreshBackupStatusAsync();
+        _ = RunSafelyAsync(_coordinator.RefreshStatusAsync);
         _ = StartDelayedAppUpdateCheckAsync();
         await _viewModel.RefreshAsync();
     }
@@ -250,7 +364,7 @@ public partial class MainWindow : FluentWindow
 
     private void StartHomeTelemetry()
     {
-        if (WindowState == WindowState.Minimized || !_isHomePageActive)
+        if (!IsOnScreen || !_isHomePageActive)
         {
             return;
         }
@@ -285,9 +399,12 @@ public partial class MainWindow : FluentWindow
         _viewModel.Settings.HandleSystemThemeChanged(currentApplicationTheme);
     }
 
-    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    private void MainWindow_StateChanged(object? sender, EventArgs e) => UpdateDisplayRefresh();
+
+    /// <summary>Charts, measuring and relative times run only while somebody can see them.</summary>
+    private void UpdateDisplayRefresh()
     {
-        if (WindowState == WindowState.Minimized)
+        if (!IsOnScreen)
         {
             _relativeTimeTimer.Stop();
             StopHomeTelemetry();
@@ -323,7 +440,7 @@ public partial class MainWindow : FluentWindow
         {
             _viewModel.Home.RefreshRelativeTimes();
             _ = _viewModel.Home.RefreshBackupStatusAsync();
-            if (WindowState != WindowState.Minimized)
+            if (IsOnScreen)
             {
                 _relativeTimeTimer.Start();
                 StartHomeTelemetry();
@@ -353,18 +470,46 @@ public partial class MainWindow : FluentWindow
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
-        _relativeTimeTimer.Stop();
-        _backupTimer.Stop();
-        _appUpdateTimer.Stop();
-        _appUpdateCts?.Cancel();
-        StopHomeTelemetry();
-        _viewModel.Settings.TryScheduleAppUpdateOnExit();
+        SavePlacement();
+
+        if (!_isExiting && _viewModel.Background.IsEnabled)
+        {
+            e.Cancel = true;
+            Hide();
+            if (_viewModel.Background.NeedsTrayHint)
+            {
+                _viewModel.Background.MarkTrayHintShown();
+                _trayIcon.Notify(new AppNotification(
+                    "Winget-Updater běží dál",
+                    "Okno otevřete ikonou u hodin. Úplně ukončit jde pravým tlačítkem na ikonu a volbou Ukončit.",
+                    AppPage.Home));
+            }
+
+            return;
+        }
+
+        _isExiting = true;
+        ReleaseResources();
+        if (!_skipUpdateOnExit)
+        {
+            _viewModel.Settings.TryScheduleAppUpdateOnExit();
+        }
+
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
         _viewModel.Settings.FollowSystemThemeChanged -= UpdateSystemThemeWatch;
         if (_isWatchingSystemTheme)
         {
             SystemThemeWatcher.UnWatch(this);
             _isWatchingSystemTheme = false;
+        }
+    }
+
+    private void SavePlacement()
+    {
+        // A window that was never shown has no position yet.
+        if (!IsLoaded)
+        {
+            return;
         }
 
         bool isMaximized = WindowState == WindowState.Maximized;

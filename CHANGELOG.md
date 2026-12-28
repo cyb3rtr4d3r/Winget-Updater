@@ -4,18 +4,24 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
-## [Nevydáno]
+## [0.9.0] - 2026-12-29
 
 ### Přidáno
 - **WPF-UI (`F8.1–F8.3`, Jednotné nálezy)**: nález o zastaralých programech uvádí názvy a verze (prvních 5, zbytek počtem) a svůj zdroj s časem. Bere novější z údajů: poslední úspěšnou kontrolu v aplikaci (`winget-check.json`), nebo audit. Po aktualizaci či připnutí programu se změní hned; neúspěšná kontrola starší platný údaj nepřepíše.
 - **WPF-UI (`F8.4`)**: aplikace najde konfiguraci auditu sama podle registru; Nastavení má stavy Automaticky / Ručně vybraný soubor / Odpojeno.
 - **WPF-UI (`F8.5`, Beru na vědomí)**: nález jde přijmout na 30 nebo 90 dní, důležitý na 7. Přesune se do části Přijaté s datem konce a tlačítkem Vrátit a nepočítá se do odznaku. Po vypršení nebo zhoršení (vyšší závažnost, vyšší počet, nová položka) se hlásí znovu.
 
+- **WPF-UI (`F8.6–F8.8`, Běh na pozadí)**: nainstalovaná aplikace nabídne spouštění po přihlášení s ikonou u hodin (Otevřít, Zkontrolovat, Ukončit). Zavření okna ji pak jen skryje, druhé spuštění ukáže běžící okno. Se skrytým oknem se neměří výkon; audit a zálohy se čtou po 15 min, `winget` jednou za 24 h, po probuzení s náhodným zpožděním.
+- **WPF-UI (`F8.9`, Upozornění)**: nové nálezy, zálohy a dostupné aktualizace v jednom upozornění, stejný nález nejdřív za 7 dní, přijatý nikdy. Každý druh jde vypnout.
+- **WPF-UI (`F8.10`, Samoaktualizace se skrytým oknem)**: připravená verze se vymění sama a aplikace se vrátí k hodinám. Nepovedená výměna se neopakuje dřív než za 24 h.
+- **WPF-UI (`F8.11`, Restart)**: u nálezu „čeká na restart“ jde restartovat hned po potvrzení, nebo si nechat připomenout ve 20:00 dnes či zítra. Aplikace sama nikdy nerestartuje.
+
 ### Změněno
 - **WPF-UI (`F8.2`, Neznámé verze)**: `winget` se volá vždy s `--include-unknown`. Programy, u kterých nelze zjistit nainstalovanou verzi, mají vlastní skupinu, nejsou předem vybrané a nepočítají se do odznaku, nálezu ani do „Aktualizovat vše“. Volba „Zahrnout neznámé verze“ odpadla, starší nastavení se načte bez chyby.
 - **WPF-UI / Odznak Aktualizace** nepočítá připnuté programy, stejně jako nález.
 
 ### Opraveno
+- **WPF-UI / Nálezy**: po restartu se nález „čeká na restart“ z dřívějšího auditu už neukazuje, do dalšího auditu je nezjištěný.
 - **Testy**: služba nastavení a záznamu s výslovně zadanou cestou už nesahá do složky uživatele.
 
 ## [0.8.2] - 2026-12-28

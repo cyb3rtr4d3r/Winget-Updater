@@ -23,6 +23,14 @@ public sealed record AppSettings
     public int BackupMaxAgeDays { get; init; } = 3;
     public bool AutoUpdateApp { get; init; } = true;
 
+    /// <summary><c>null</c> = not decided yet, the app offers it.</summary>
+    public bool? RunInBackground { get; init; }
+
+    public bool TrayHintShown { get; init; }
+    public bool NotifyFindings { get; init; } = true;
+    public bool NotifyBackups { get; init; } = true;
+    public bool NotifyUpdates { get; init; } = true;
+
     /// <summary>Without a stored mode, a manually chosen file stays in use and everything else becomes automatic.</summary>
     public static string NormalizeSecurityAgentMode(string? mode, string? configPath)
     {

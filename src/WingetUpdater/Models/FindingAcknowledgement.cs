@@ -82,7 +82,20 @@ public sealed record FindingsState
 {
     public int Schema { get; init; } = 1;
     public IReadOnlyList<FindingAcknowledgement> Acknowledgements { get; init; } = [];
+
+    /// <summary>Finding code and the time of its last notification.</summary>
+    public IReadOnlyDictionary<string, DateTimeOffset> Notified { get; init; } = new Dictionary<string, DateTimeOffset>();
+
+    public RestartReminder? RestartReminder { get; init; }
+
+    public UpdateAttempt? LastUpdateAttempt { get; init; }
 }
+
+/// <summary>The user asked to be reminded of a pending restart.</summary>
+public sealed record RestartReminder(DateTimeOffset SetAt, DateTimeOffset RemindAt);
+
+/// <summary>Last unattended replacement of the app; stops a failing update from restarting the app over and over.</summary>
+public sealed record UpdateAttempt(string Version, DateTimeOffset At);
 
 /// <summary>An acknowledged finding as shown on the page.</summary>
 public sealed record AcceptedFinding(SecurityFinding Finding, DateTimeOffset ExpiresAt)

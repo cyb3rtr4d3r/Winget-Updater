@@ -29,7 +29,8 @@ public static class FindingsEvaluator
         DateTimeOffset nowUtc,
         bool? deviceHasBatteryOverride = null,
         WingetCheck? wingetCheck = null,
-        IReadOnlyList<FindingAcknowledgement>? acknowledgements = null)
+        IReadOnlyList<FindingAcknowledgement>? acknowledgements = null,
+        DateTimeOffset? lastBootUtc = null)
     {
         string normalizedBackupMode = AppSettings.NormalizeBackupMode(backupMode);
         int normalizedMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(backupMaxAgeDays);
@@ -50,7 +51,7 @@ public static class FindingsEvaluator
         }
         else
         {
-            EvaluateSecurityStatus(status, nowUtc, deviceHasBatteryOverride, findings, unknowns, caveats);
+            EvaluateSecurityStatus(status, nowUtc, lastBootUtc, deviceHasBatteryOverride, findings, unknowns, caveats);
         }
 
         var outdated = OutdatedPrograms.Select(status, wingetCheck, nowUtc);
@@ -171,6 +172,7 @@ public static class FindingsEvaluator
     private static void EvaluateSecurityStatus(
         SecurityStatus status,
         DateTimeOffset nowUtc,
+        DateTimeOffset? lastBootUtc,
         bool? deviceHasBatteryOverride,
         List<SecurityFinding> findings,
         UnknownItems unknowns,
@@ -375,8 +377,10 @@ public static class FindingsEvaluator
             unknowns.Add("Poslední aktualizace Windows", FindingCodes.WindowsUpdate);
         }
 
-        // 7. Reboot pending
-        if (status.Updates?.RebootPending == true)
+        // 7. Reboot pending; a restart after the audit makes its answer outdated
+        bool restartedSinceAudit = lastBootUtc is not null && status.CollectedAt is not null && lastBootUtc > status.CollectedAt;
+        bool? rebootPending = restartedSinceAudit ? null : status.Updates?.RebootPending;
+        if (rebootPending == true)
         {
             findings.Add(new SecurityFinding(
                 FindingCodes.RebootPending,
@@ -384,13 +388,13 @@ public static class FindingsEvaluator
                 "Systém čeká na restart",
                 "Restartovat"));
         }
-        else if (status.Updates?.RebootPending is null)
+        else if (rebootPending is null)
         {
             unknowns.Add("Čeká na restart", FindingCodes.RebootPending);
         }
 
         // 8. OS lastBoot > 30 days
-        if (status.Os?.LastBoot is DateTimeOffset lastBoot)
+        if ((restartedSinceAudit ? lastBootUtc : status.Os?.LastBoot) is DateTimeOffset lastBoot)
         {
             if ((nowUtc - lastBoot) > TimeSpan.FromDays(OsLastBootMaxAgeDays))
             {

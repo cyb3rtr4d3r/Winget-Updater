@@ -30,6 +30,8 @@ public sealed record SecurityFinding(
 
     public bool HasSource => !string.IsNullOrWhiteSpace(SourceText);
 
+    public bool HasRestartAction => Code == FindingCodes.RebootPending;
+
     public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
 }
 

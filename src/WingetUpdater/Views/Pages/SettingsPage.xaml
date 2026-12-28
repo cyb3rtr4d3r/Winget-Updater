@@ -234,6 +234,58 @@
                 </StackPanel>
             </Border>
 
+            <!-- Běh na pozadí -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="18,15"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Běh na pozadí"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Margin="0,0,0,10" />
+
+                    <TextBlock Text="Přenosná verze na pozadí neběží"
+                               Visibility="{Binding Background.IsUnavailable, Converter={StaticResource BoolToVis}}"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                    <StackPanel Visibility="{Binding Background.IsAvailable, Converter={StaticResource BoolToVis}}">
+                        <CheckBox Content="Spouštět na pozadí po přihlášení"
+                                  IsChecked="{Binding Background.IsEnabled}" />
+                        <TextBlock Text="Zavření okna aplikaci jen skryje k hodinám. Ukončíte ji pravým tlačítkem na ikonu."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,8" />
+                        <TextBlock Text="{Binding Background.ErrorMessage}"
+                                   Visibility="{Binding Background.HasError, Converter={StaticResource BoolToVis}}"
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource FindingImportantBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,8" />
+
+                        <StackPanel IsEnabled="{Binding Background.IsEnabled}">
+                            <TextBlock Text="Upozorňovat na"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       FontWeight="SemiBold"
+                                       Margin="0,4,0,6" />
+                            <CheckBox Content="Nové nálezy zabezpečení"
+                                      IsChecked="{Binding Background.NotifyFindings}"
+                                      Margin="0,0,0,6" />
+                            <CheckBox Content="Selhané a staré zálohy"
+                                      IsChecked="{Binding Background.NotifyBackups}"
+                                      Margin="0,0,0,6" />
+                            <CheckBox Content="Dostupné aktualizace programů"
+                                      IsChecked="{Binding Background.NotifyUpdates}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Aktualizace aplikace (F6.4–F6.9) -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"

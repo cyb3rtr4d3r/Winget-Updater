@@ -96,7 +96,7 @@ public sealed class FindingsStateStore(string filePath) : IFindingsStateStore
         try
         {
             var state = JsonSerializer.Deserialize<FindingsState>(json, SerializerOptions);
-            return state is { Schema: 1, Acknowledgements: not null }
+            return state is { Schema: 1, Acknowledgements: not null, Notified: not null }
                 && state.Acknowledgements.All(a => a is { State.Code: not null, Fingerprint: not null }
                     && a.State.Items?.Contains(null!) != true)
                     ? state
