@@ -6,9 +6,6 @@
     [Parameter(Mandatory = $true)]
     [string]$PrivateKeyPath,
 
-    [Parameter(Mandatory = $true)]
-    [string]$PublicKeyPath,
-
     [string]$RepoUrl = "https://github.com/cyb3rtr4d3r/Winget-Updater.git",
     [string]$GitHubRepo = "cyb3rtr4d3r/Winget-Updater",
     [string]$VpkVersion = "1.2.161"
@@ -18,9 +15,6 @@ $ErrorActionPreference = "Stop"
 
 if (-not (Test-Path $PrivateKeyPath)) {
     throw "Soukromý klíč nebyl nalezen: $PrivateKeyPath"
-}
-if (-not (Test-Path $PublicKeyPath)) {
-    throw "Veřejný klíč nebyl nalezen: $PublicKeyPath"
 }
 
 $workRoot = Join-Path $env:LOCALAPPDATA "Winget-Updater-Build\release"
@@ -46,6 +40,8 @@ try {
     if ($actualSha -ne $Commit) {
         throw "Neshoda SHA: očekáváno $Commit, skutečnost $actualSha."
     }
+    git merge-base --is-ancestor $actualSha origin/main
+    if ($LASTEXITCODE -ne 0) { throw "Commit $actualSha není ve větvi main." }
 
     [xml]$csproj = Get-Content "src\WingetUpdater\WingetUpdater.csproj"
     $versionText = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
@@ -108,7 +104,7 @@ try {
     dotnet run --project "tools\ReleaseSigner\ReleaseSigner.csproj" -- sign $manifestPath $PrivateKeyPath $sigPath
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    dotnet run --project "tools\ReleaseSigner\ReleaseSigner.csproj" -- verify $manifestPath $sigPath $PublicKeyPath
+    dotnet run --project "tools\ReleaseSigner\ReleaseSigner.csproj" -- verify $manifestPath $sigPath
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     Write-Host "`n=== Souhrn připravovaného vydání ===" -ForegroundColor Yellow

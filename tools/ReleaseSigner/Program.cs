@@ -58,7 +58,7 @@ public static class Program
         Console.WriteLine("Použití:");
         Console.WriteLine("  ReleaseSigner keygen <cesta-k-soukromemu-klici.p8> [cesta-k-verejnemu-klici.pub]");
         Console.WriteLine("  ReleaseSigner sign <soubor> <cesta-k-soukromemu-klici.p8> <vystupni-podpis.sig>");
-        Console.WriteLine("  ReleaseSigner verify <soubor> <podpis.sig> <verejny-klic-soubor-nebo-base64>");
+        Console.WriteLine("  ReleaseSigner verify <soubor> <podpis.sig> [verejny-klic-soubor-nebo-base64]");
         Console.WriteLine("  ReleaseSigner check-keys");
     }
 
@@ -186,19 +186,22 @@ public static class Program
 
     private static int RunVerify(string[] args)
     {
-        if (args.Length != 3)
+        if (args.Length is < 2 or > 3)
         {
-            Console.Error.WriteLine("Použití: ReleaseSigner verify <soubor> <podpis.sig> <verejny-klic-soubor-nebo-base64>");
+            Console.Error.WriteLine("Použití: ReleaseSigner verify <soubor> <podpis.sig> [verejny-klic-soubor-nebo-base64]");
             return 1;
         }
 
         byte[] payload = File.ReadAllBytes(args[0]);
         string sig = File.ReadAllText(args[1], Encoding.UTF8).Trim();
-        string pubKey = File.Exists(args[2])
-            ? File.ReadAllText(args[2], Encoding.UTF8).Trim()
-            : args[2].Trim();
 
-        bool ok = ReleaseSignatureVerifier.VerifySignature(payload, sig, [pubKey]);
+        // Without an explicit key, check against the keys built into the application,
+        // so a release signed by a key the application does not trust never gets published.
+        IReadOnlyList<string> keys = args.Length == 2
+            ? ReleaseSignatureVerifier.TrustedPublicKeys
+            : [File.Exists(args[2]) ? File.ReadAllText(args[2], Encoding.UTF8).Trim() : args[2].Trim()];
+
+        bool ok = ReleaseSignatureVerifier.VerifySignature(payload, sig, keys);
         if (!ok)
         {
             Console.Error.WriteLine("Podpis NENÍ platný.");

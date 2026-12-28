@@ -373,6 +373,22 @@ public sealed class FindingsAndOverviewTests
     }
 
     [Fact]
+    public void VeeamBackup_AgentMessageFormat_KeepsJobsSeparate()
+    {
+        var events = new[]
+        {
+            new BackupRawEvent(190, 4, FixedNow.AddHours(-1), "Veeam Agent 'Job DEMO-PC' finished with Success.\nJob details: Backup has been created."),
+            new BackupRawEvent(110, 4, FixedNow.AddHours(-2), "Veeam Agent 'Backup Job DEMO-PC' has been started."),
+            new BackupRawEvent(190, 2, FixedNow.AddHours(-3), "Veeam Agent 'Documents' finished with Error.")
+        };
+
+        var snap = VeeamEventLogBackupSource.EvaluateEvents(events);
+        Assert.Equal(2, snap.Jobs.Count);
+        Assert.Equal(BackupJobResultKind.Success, snap.Jobs.Single(j => j.JobName == "DEMO-PC").LastRunResult);
+        Assert.Equal(BackupJobResultKind.Error, snap.Jobs.Single(j => j.JobName == "Documents").LastRunResult);
+    }
+
+    [Fact]
     public void BackupAge_AtLimit_OverLimit_AtDoubleLimit_OverDoubleLimit()
     {
         BackupStatusSnapshot MakeSnap(TimeSpan age) => new(

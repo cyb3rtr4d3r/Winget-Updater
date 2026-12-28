@@ -21,6 +21,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
   - Stránka **O aplikaci** pod Nastavením: ikona, verze, krátké SHA sestavení, režim, .NET/Windows, stav samoaktualizace, vložený `CHANGELOG.md`, odkaz na GitHub, tlačítko *„Otevřít složku s daty“* a licence použitých knihoven.
 
 ### Opraveno
+- **WPF-UI / Revize před vydáním**: převzaté nastavení už nepřepíše uložení při zavření okna; úlohy Veeam Agent se rozliší podle skutečného tvaru zprávy; zaseknuté stahování se po limitu ukončí. Vydání vyžaduje dva různé veřejné klíče, commit z `main` a podpis ověřený klíči vestavěnými v aplikaci.
 - **WPF-UI / Repozitář**: Odstraněny napevno zapsané uživatelské cesty (`$env:USERPROFILE`), `.gitignore` doplněn o `*.p8` a `*.pem`, a `ApplyDynamicBrushes` nastavuje `NavigationViewSelectionIndicatorForeground` pro vlastní barvu.
 - **Testy**: Rozšířeno na **131 xUnit testů** (kompletní pokrytí pravidel `FindingsEvaluator`, Veeam zálohování, grafu `MetricSparkline`, podpisů ECDSA P-256, `SignedGitHubUpdateSource`, `AppUpdateService`, `AppDataPaths`, `PortableDataImporter` a STA vykreslení nových stránek).
 

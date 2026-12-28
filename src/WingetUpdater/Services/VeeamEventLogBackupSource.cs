@@ -14,10 +14,10 @@ public sealed partial class VeeamEventLogBackupSource : IBackupStatusSource
 
     private readonly string _logName;
 
-    [GeneratedRegex(@"(?:Backup\s+job|Job|Úloha)\s+'([^']+)'", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?:Veeam\s+Agent|Backup\s+job|Job|Úloha)\s+'(?:(?:Backup\s+)?Job\s+)?([^']+)'", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex JobNameSingleQuoteRegex();
 
-    [GeneratedRegex(@"(?:Backup\s+job|Job|Úloha)\s+""([^""]+)""", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?:Veeam\s+Agent|Backup\s+job|Job|Úloha)\s+""(?:(?:Backup\s+)?Job\s+)?([^""]+)""", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex JobNameDoubleQuoteRegex();
 
     public VeeamEventLogBackupSource(string logName = DefaultLogName)

@@ -161,10 +161,64 @@ public sealed class SelfUpdateTests : IDisposable
     [Fact]
     public void ReleaseGuard_EmptyTrustedPublicKeys_ThrowsInvalidOperationException()
     {
-        // Production list is intentionally empty until owner generates keys.
-        Assert.Empty(ReleaseSignatureVerifier.TrustedPublicKeys);
         Assert.Throws<InvalidOperationException>(() =>
-            ReleaseSignatureVerifier.ValidateTrustedKeysForRelease());
+            ReleaseSignatureVerifier.ValidateTrustedKeysForRelease([]));
+
+        // The production list is either still empty (no release possible) or complete and valid.
+        if (ReleaseSignatureVerifier.TrustedPublicKeys.Count == 0)
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                ReleaseSignatureVerifier.ValidateTrustedKeysForRelease());
+        }
+        else
+        {
+            ReleaseSignatureVerifier.ValidateTrustedKeysForRelease();
+        }
+    }
+
+    [Fact]
+    public void ReleaseGuard_RequiresTwoDifferentKeys()
+    {
+        using var primaryKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var backupKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string primary = ReleaseSignatureVerifier.ExportPublicKeyBase64(primaryKey);
+        string backup = ReleaseSignatureVerifier.ExportPublicKeyBase64(backupKey);
+
+        Assert.Throws<InvalidOperationException>(() => ReleaseSignatureVerifier.ValidateTrustedKeysForRelease([primary]));
+        Assert.Throws<InvalidOperationException>(() => ReleaseSignatureVerifier.ValidateTrustedKeysForRelease([primary, primary]));
+        ReleaseSignatureVerifier.ValidateTrustedKeysForRelease([primary, backup]);
+    }
+
+    [Fact]
+    public async Task SignedSource_StalledPackageDownload_IsCancelled()
+    {
+        var source = new SignedGitHubUpdateSource(
+            httpMessageHandler: new StalledBodyHandler(),
+            timeout: TimeSpan.FromMilliseconds(200));
+        var asset = VelopackAssetFeed.FromJson(CreateFeedJson()).Assets[0];
+
+        var download = source.DownloadReleaseEntry(null!, asset, Path.Combine(_tempDir, "pkg.nupkg"), _ => { });
+        Assert.Same(download, await Task.WhenAny(download, Task.Delay(TimeSpan.FromSeconds(20))));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
+    }
+
+    private sealed class StalledBodyHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StreamContent(new StalledStream())
+            });
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 
     [Fact]
@@ -307,6 +361,28 @@ public sealed class SelfUpdateTests : IDisposable
         Assert.Contains("false", File.ReadAllText(dstSettings));
         Assert.True(File.Exists(srcSettings));
         Assert.True(File.Exists(srcLog));
+    }
+
+    [Fact]
+    public void ImportedSettings_SurviveLaterSavesUntilRestart()
+    {
+        string srcDir = Path.Combine(_tempDir, "portable-import");
+        string dstDir = Path.Combine(_tempDir, "installed-import");
+        Directory.CreateDirectory(srcDir);
+        File.WriteAllText(Path.Combine(srcDir, SettingsService.SettingsFileName), """{"backupMaxAgeDays": 9}""");
+
+        string dstFile = Path.Combine(dstDir, SettingsService.SettingsFileName);
+        var service = new SettingsService(dstFile, dstFile);
+        var store = new AppSettingsStore(service);
+        var vm = new SettingsViewModel(store, "v0.8.0", (_, _) => { }, targetDataDirectoryProvider: () => dstDir);
+
+        var result = vm.ImportPortableData(srcDir, overwriteExisting: false);
+        Assert.True(result.SettingsCopied);
+        Assert.Contains("Restartujte", vm.PortableImportMessage);
+
+        // The window placement is saved on close and must not replace the imported file.
+        store.Update(s => s with { WindowWidth = 1000 });
+        Assert.Equal(9, service.Load().BackupMaxAgeDays);
     }
 
     // --- § 4: NavigationViewSelectionIndicatorForeground ---
