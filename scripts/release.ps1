@@ -56,8 +56,10 @@ try {
         throw "Tag $tagName už v repozitáři existuje."
     }
 
-    $latestTag = (gh release view --repo $GitHubRepo --json tagName -q .tagName 2>$null)
-    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($latestTag)) {
+    # "release list" is empty before the first release; "release view" fails and stops Windows PowerShell 5.1.
+    $latestTag = (gh release list --repo $GitHubRepo --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[].tagName')
+    if ($LASTEXITCODE -ne 0) { throw "Nepodařilo se zjistit poslední vydání na GitHubu (gh auth login?)." }
+    if (-not [string]::IsNullOrWhiteSpace($latestTag)) {
         $latestVer = [version]($latestTag.Trim().TrimStart('v'))
         $nextVer = [version]$versionText
         if ($nextVer -le $latestVer) {
