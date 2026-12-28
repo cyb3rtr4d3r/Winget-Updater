@@ -142,4 +142,98 @@ public class WingetOutputParserTests
 
         Assert.Empty(pins);
     }
+
+    [Theory]
+    [InlineData(
+        "Name     Id                Version Available Source\n" +
+        "---------------------------------------------------\n" +
+        "DeepL    DeepL.DeepL       Unknown 26.12.2   winget\n" +
+        "Obsidian Obsidian.Obsidian 1.15.1  1.16.2    winget\n" +
+        "2 upgrades available.\n",
+        2, "DeepL.DeepL", "Unknown", "26.12.2")]
+    [InlineData(
+        "Name  Id          Version Available Source\n" +
+        "------------------------------------------\n" +
+        "DeepL DeepL.DeepL Unknown 26.12.2   winget\n" +
+        "1 upgrades available.\n",
+        1, "DeepL.DeepL", "Unknown", "26.12.2")]
+    [InlineData(
+        "Name Id        Version       Available Source\n" +
+        "---------------------------------------------\n" +
+        "Zoom Zoom.Zoom 5.9.3 (31690) 7.2.5     winget\n",
+        1, "Zoom.Zoom", "5.9.3 (31690)", "7.2.5")]
+    [InlineData(
+        "Název    ID                Verze   K dispozici Zdroj\n" +
+        "----------------------------------------------------\n" +
+        "DeepL    DeepL.DeepL       Unknown 26.12.2     winget\n" +
+        "Obsidian Obsidian.Obsidian 1.15.1  1.16.2      winget\n" +
+        "2 dostupných aktualizací.\n",
+        2, "DeepL.DeepL", "Unknown", "26.12.2")]
+    [InlineData(
+        "Name     Id                Version Available Source\n" +
+        "---------------------------------------------------\n" +
+        "Obsidian Obsidian.Obsidian 1.15.1  2         winget\n",
+        1, "Obsidian.Obsidian", "1.15.1", "2")]
+    public void ParseUpgradeList_ColumnsSeparatedBySingleSpace_ParsesAllPackages(
+        string sample, int count, string id, string current, string available)
+    {
+        foreach (string output in new[] { sample, sample.Replace("\n", "\r\n") })
+        {
+            var packages = WingetOutputParser.ParseUpgradeList(output);
+
+            Assert.Equal(count, packages.Count);
+            Assert.Equal(id, packages[0].Id);
+            Assert.Equal(current, packages[0].CurrentVersion);
+            Assert.Equal(available, packages[0].AvailableVersion);
+            Assert.All(packages, p => Assert.Equal("winget", p.Source));
+        }
+    }
+
+    [Fact]
+    public void ParsePinList_ColumnsSeparatedBySingleSpace_ParsesPins()
+    {
+        const string sample =
+            "Name     Id                Version Source Pin type\n" +
+            "--------------------------------------------------\n" +
+            "Obsidian Obsidian.Obsidian 1.15.1  winget Pinning\n";
+
+        var pin = Assert.Single(WingetOutputParser.ParsePinList(sample));
+
+        Assert.Equal("Obsidian.Obsidian", pin.Id);
+        Assert.Equal("1.15.1", pin.Version);
+        Assert.Equal("winget", pin.Source);
+        Assert.Equal("Pinning", pin.PinType);
+    }
+
+    [Fact]
+    public void ParseUpgradeList_UnreadableTable_ThrowsInsteadOfReportingNoUpgrades()
+    {
+        const string sample =
+            "Something else\n" +
+            "--------------------------------------------------\n" +
+            "Obsidian Obsidian.Obsidian 1.15.1 1.16.2 winget\n";
+
+        Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParseUpgradeList(sample));
+        Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParsePinList(sample));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(unchecked((int)0x8A150014))]
+    [InlineData(unchecked((int)0x8A15002B))]
+    public void ParseUpgradeResult_NothingToUpgrade_ReturnsEmptyList(int exitCode)
+    {
+        Assert.Empty(WingetOutputParser.ParseUpgradeResult(
+            "No installed package found matching input criteria.", string.Empty, exitCode));
+    }
+
+    [Fact]
+    public void ParseUpgradeResult_WingetFailed_ThrowsWithCodeAndReason()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParseUpgradeResult(
+            "  -\r\nFailed to open the source.\r\n", string.Empty, unchecked((int)0x8A150045)));
+
+        Assert.Contains("0x8A150045", ex.Message);
+        Assert.Contains("Failed to open the source.", ex.Message);
+    }
 }
