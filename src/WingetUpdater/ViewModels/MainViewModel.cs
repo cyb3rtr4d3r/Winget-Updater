@@ -38,7 +38,8 @@ public sealed partial class MainViewModel : ObservableObject
         IBackupStatusSource? backupStatusSource = null,
         IAppUpdateService? appUpdateService = null,
         IWingetCheckStore? wingetCheckStore = null,
-        Func<string?>? automaticConfigPathProvider = null)
+        Func<string?>? automaticConfigPathProvider = null,
+        IFindingsStateStore? findingsStateStore = null)
     {
         _wingetService = wingetService;
         var resolvedSettingsService = settingsService ?? new SettingsService();
@@ -142,7 +143,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
         };
 
-        Findings = new FindingsViewModel(this, Security, Home, _utcNowProvider);
+        Findings = new FindingsViewModel(this, Security, Home, _utcNowProvider, findingsStateStore);
         About = new AboutViewModel(
             AppVersionText,
             () => dataDir,

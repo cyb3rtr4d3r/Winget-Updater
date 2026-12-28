@@ -40,7 +40,8 @@ public partial class MainWindow : FluentWindow
             auditLogService: new AuditLogService(),
             securityStatusService: new SecurityStatusService(),
             wingetCheckStore: new WingetCheckStore(Path.Combine(dataFolder, WingetCheckStore.FileName)),
-            automaticConfigPathProvider: AutomaticConfigLocator.Find);
+            automaticConfigPathProvider: AutomaticConfigLocator.Find,
+            findingsStateStore: new FindingsStateStore(Path.Combine(dataFolder, FindingsStateStore.FileName)));
 
         DataContext = _viewModel;
 

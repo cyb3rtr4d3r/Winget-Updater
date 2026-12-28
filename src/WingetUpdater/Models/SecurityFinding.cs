@@ -6,7 +6,9 @@ public enum FindingSeverity
     Warning
 }
 
+/// <param name="Code">Stable code from <see cref="FindingCodes"/>, independent of the displayed text.</param>
 public sealed record SecurityFinding(
+    string Code,
     FindingSeverity Severity,
     string Title,
     string ActionText,
@@ -15,6 +17,11 @@ public sealed record SecurityFinding(
     bool HasUpdatesAction = false,
     string? SourceText = null)
 {
+    /// <inheritdoc cref="FindingState"/>
+    public int? Level { get; init; }
+
+    public IReadOnlyList<string>? Items { get; init; }
+
     public bool IsImportant => Severity == FindingSeverity.Important;
 
     public bool IsWarning => Severity == FindingSeverity.Warning;
@@ -35,6 +42,12 @@ public sealed record FindingsEvaluationResult(
 {
     /// <summary>Programs whose installed version winget cannot determine: shown, but not a finding.</summary>
     public string? UnknownVersionsText { get; init; }
+
+    /// <summary>Findings the user takes note of; not counted.</summary>
+    public IReadOnlyList<AcceptedFinding> Accepted { get; init; } = [];
+
+    /// <summary>Acknowledgements still in force, including those whose source is not available now.</summary>
+    public IReadOnlyList<FindingAcknowledgement> Acknowledgements { get; init; } = [];
 
     public int FindingsCount => Findings.Count;
 

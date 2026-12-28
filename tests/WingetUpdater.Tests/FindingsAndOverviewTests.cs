@@ -549,6 +549,8 @@ public sealed class FindingsAndOverviewTests
             Assert.Equal(1, vm.Findings.FindingsCount);
             Assert.True(vm.Findings.HasFindingsBadge);
             Assert.NotEmpty(vm.About.ChangelogText);
+            vm.Findings.AcknowledgeMonthCommand.Execute(vm.Findings.Findings[0]);   // renders the accepted section too
+            Assert.True(vm.Findings.HasAccepted);
 
             foreach (var theme in new[] { ApplicationTheme.Dark, ApplicationTheme.Light })
             {

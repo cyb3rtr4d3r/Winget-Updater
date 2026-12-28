@@ -15,13 +15,18 @@ public sealed partial class FindingsViewModel : ObservableObject
     private readonly SecurityViewModel _security;
     private readonly HomeViewModel _home;
     private readonly Func<DateTimeOffset> _utcNowProvider;
+    private readonly IFindingsStateStore? _stateStore;
+    private FindingsState _state;
 
     public FindingsViewModel(
         MainViewModel main,
         SecurityViewModel security,
         HomeViewModel home,
-        Func<DateTimeOffset>? utcNowProvider = null)
+        Func<DateTimeOffset>? utcNowProvider = null,
+        IFindingsStateStore? stateStore = null)
     {
+        _stateStore = stateStore;
+        _state = stateStore?.Load() ?? new FindingsState();
         _main = main;
         _security = security;
         _home = home;
@@ -46,6 +51,12 @@ public sealed partial class FindingsViewModel : ObservableObject
     public string FooterDisclaimer => FooterDisclaimerText;
 
     public ObservableCollection<SecurityFinding> Findings { get; } = [];
+
+    public ObservableCollection<AcceptedFinding> Accepted { get; } = [];
+
+    public bool HasAccepted => Accepted.Count > 0;
+
+    public string AcceptedHeaderText => $"Přijaté ({Accepted.Count})";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFindings))]
@@ -98,13 +109,28 @@ public sealed partial class FindingsViewModel : ObservableObject
             backupMode: _main.Settings.BackupMode,
             backupMaxAgeDays: _main.Settings.BackupMaxAgeDays,
             nowUtc: _utcNowProvider(),
-            wingetCheck: _main.LastWingetCheck);
+            wingetCheck: _main.LastWingetCheck,
+            acknowledgements: _state.Acknowledgements);
+
+        if (!result.Acknowledgements.SequenceEqual(_state.Acknowledgements))
+        {
+            SaveAcknowledgements(result.Acknowledgements);
+        }
 
         Findings.Clear();
         foreach (var f in result.Findings)
         {
             Findings.Add(f);
         }
+
+        Accepted.Clear();
+        foreach (var a in result.Accepted)
+        {
+            Accepted.Add(a);
+        }
+
+        OnPropertyChanged(nameof(HasAccepted));
+        OnPropertyChanged(nameof(AcceptedHeaderText));
 
         FindingsCount = result.FindingsCount;
         SummaryHeadline = result.SummaryHeadline;
@@ -115,6 +141,47 @@ public sealed partial class FindingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(ShowSecurityUnconfiguredNote));
         OnPropertyChanged(nameof(AuditHeaderText));
+    }
+
+    [RelayCommand]
+    private void AcknowledgeShort(SecurityFinding? finding) => Acknowledge(finding, FindingAcknowledgement.ShortDays);
+
+    [RelayCommand]
+    private void AcknowledgeMonth(SecurityFinding? finding) => Acknowledge(finding, FindingAcknowledgement.MonthDays);
+
+    [RelayCommand]
+    private void AcknowledgeQuarter(SecurityFinding? finding) => Acknowledge(finding, FindingAcknowledgement.QuarterDays);
+
+    [RelayCommand]
+    private void RevokeAcknowledgement(AcceptedFinding? accepted)
+    {
+        if (accepted is not null)
+        {
+            SaveAcknowledgements(WithoutCode(accepted.Finding.Code));
+            Reevaluate();
+        }
+    }
+
+    private void Acknowledge(SecurityFinding? finding, int days)
+    {
+        var sameCode = Findings.Where(f => f.Code == finding?.Code).ToList();
+        if (sameCode.Count == 0)
+        {
+            return;
+        }
+
+        var acknowledgement = FindingAcknowledgement.Create(FindingState.Merge(sameCode), days, _utcNowProvider());
+        SaveAcknowledgements([.. WithoutCode(acknowledgement.State.Code), acknowledgement]);
+        Reevaluate();
+    }
+
+    private List<FindingAcknowledgement> WithoutCode(string code) =>
+        _state.Acknowledgements.Where(a => a.State.Code != code).ToList();
+
+    private void SaveAcknowledgements(IReadOnlyList<FindingAcknowledgement> acknowledgements)
+    {
+        _state = _state with { Acknowledgements = acknowledgements };
+        _stateStore?.Save(_state);
     }
 
     [RelayCommand]

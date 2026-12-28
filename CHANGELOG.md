@@ -9,6 +9,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a p
 ### Přidáno
 - **WPF-UI (`F8.1–F8.3`, Jednotné nálezy)**: nález o zastaralých programech uvádí názvy a verze (prvních 5, zbytek počtem) a svůj zdroj s časem. Bere novější z údajů: poslední úspěšnou kontrolu v aplikaci (`winget-check.json`), nebo audit. Po aktualizaci či připnutí programu se změní hned; neúspěšná kontrola starší platný údaj nepřepíše.
 - **WPF-UI (`F8.4`)**: aplikace najde konfiguraci auditu sama podle registru; Nastavení má stavy Automaticky / Ručně vybraný soubor / Odpojeno.
+- **WPF-UI (`F8.5`, Beru na vědomí)**: nález jde přijmout na 30 nebo 90 dní, důležitý na 7. Přesune se do části Přijaté s datem konce a tlačítkem Vrátit a nepočítá se do odznaku. Po vypršení nebo zhoršení (vyšší závažnost, vyšší počet, nová položka) se hlásí znovu.
 
 ### Změněno
 - **WPF-UI (`F8.2`, Neznámé verze)**: `winget` se volá vždy s `--include-unknown`. Programy, u kterých nelze zjistit nainstalovanou verzi, mají vlastní skupinu, nejsou předem vybrané a nepočítají se do odznaku, nálezu ani do „Aktualizovat vše“. Volba „Zahrnout neznámé verze“ odpadla, starší nastavení se načte bez chyby.

@@ -149,6 +149,40 @@
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,0,0" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBlock Text="Beru na vědomí na:"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ui:Button Content="7 dní"
+                                                   Command="{Binding DataContext.AcknowledgeShortCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   CommandParameter="{Binding}"
+                                                   Visibility="{Binding IsImportant, Converter={StaticResource BoolToVis}}"
+                                                   AutomationProperties.Name="Beru na vědomí na 7 dní"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,0" />
+                                        <ui:Button Content="30 dní"
+                                                   Command="{Binding DataContext.AcknowledgeMonthCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   CommandParameter="{Binding}"
+                                                   Visibility="{Binding IsWarning, Converter={StaticResource BoolToVis}}"
+                                                   AutomationProperties.Name="Beru na vědomí na 30 dní"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,0" />
+                                        <ui:Button Content="90 dní"
+                                                   Command="{Binding DataContext.AcknowledgeQuarterCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   CommandParameter="{Binding}"
+                                                   Visibility="{Binding IsWarning, Converter={StaticResource BoolToVis}}"
+                                                   AutomationProperties.Name="Beru na vědomí na 90 dní"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,0" />
+                                    </WrapPanel>
                                 </StackPanel>
 
                                 <!-- Optional Button to Updates Page (for outdatedCount > 0) -->
@@ -164,6 +198,66 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- Acknowledged findings: shown with their end date, not counted -->
+            <StackPanel Visibility="{Binding HasAccepted, Converter={StaticResource BoolToVis}}"
+                        Margin="0,4,0,4">
+                <TextBlock Text="{Binding AcceptedHeaderText}"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                           Margin="2,0,0,2" />
+                <TextBlock Text="Nález se vrátí po uvedeném datu nebo dřív, když se zhorší. V portálu zůstává."
+                           FontSize="12"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="2,0,0,8" />
+                <ItemsControl ItemsSource="{Binding Accepted}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:AcceptedFinding}">
+                            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="16,10"
+                                    Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Finding.Title}"
+                                                   FontSize="13"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Finding.Detail}"
+                                                   ToolTip="{Binding Finding.DetailTooltip}"
+                                                   Visibility="{Binding Finding.HasDetail, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,3,0,0" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,3,0,0">
+                                            <Run Text="{Binding Finding.SeverityText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding UntilText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <ui:Button Grid.Column="1"
+                                               Content="Vrátit"
+                                               Command="{Binding DataContext.RevokeAcknowledgementCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                               CommandParameter="{Binding}"
+                                               Appearance="Secondary"
+                                               VerticalAlignment="Center"
+                                               Padding="12,6" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
             <!-- Programs with unknown installed version: shown, but not a finding -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
