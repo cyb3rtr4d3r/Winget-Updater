@@ -7,6 +7,7 @@
       xmlns:vm="clr-namespace:WingetUpdater.ViewModels"
       xmlns:controls="clr-namespace:WingetUpdater.Views.Controls"
       mc:Ignorable="d"
+      ScrollViewer.CanContentScroll="False"
       Title="Zabezpečení"
       d:DataContext="{d:DesignInstance Type=vm:SecurityViewModel}">
     <Grid Margin="24,18,24,16">

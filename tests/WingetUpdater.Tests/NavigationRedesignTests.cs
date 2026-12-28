@@ -32,7 +32,7 @@ public class NavigationRedesignTests : IDisposable
         }
     }
 
-    private sealed class StubWingetService : IWingetService
+    internal sealed class StubWingetService : IWingetService
     {
         public IReadOnlyList<WingetPackage> Packages { get; set; } = [];
         public List<string> UpgradedIds { get; } = [];
@@ -61,7 +61,7 @@ public class NavigationRedesignTests : IDisposable
             => Task.FromResult(new PackageUpgradeResult(true, 0));
     }
 
-    private sealed class InMemorySettingsService : ISettingsService
+    internal sealed class InMemorySettingsService : ISettingsService
     {
         public AppSettings Stored { get; set; } = new();
         public string SettingsFilePath => "memory://settings-wpf.json";
@@ -69,7 +69,7 @@ public class NavigationRedesignTests : IDisposable
         public void Save(AppSettings settings) => Stored = settings;
     }
 
-    private sealed class InMemoryAuditLogService : IAuditLogService
+    internal sealed class InMemoryAuditLogService : IAuditLogService
     {
         public List<AuditLogEntry> Entries { get; } = [];
         public string LogFilePath => "memory://audit-log.jsonl";

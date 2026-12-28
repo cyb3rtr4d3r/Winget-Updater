@@ -8,6 +8,7 @@
       xmlns:models="clr-namespace:WingetUpdater.Models"
       xmlns:controls="clr-namespace:WingetUpdater.Views.Controls"
       mc:Ignorable="d"
+      ScrollViewer.CanContentScroll="False"
       Title="Přehled"
       d:DataContext="{d:DesignInstance Type=vm:HomeViewModel}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,18,24,20">
