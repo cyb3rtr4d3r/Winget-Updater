@@ -8,8 +8,12 @@ public static partial class WingetOutputParser
     [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled)]
     private static partial Regex AnsiEscapeRegex();
 
-    [GeneratedRegex(@"\S+(?: \S+)*", RegexOptions.Compiled)]
-    private static partial Regex HeaderColumnRegex();
+    [GeneratedRegex(@"\S+", RegexOptions.Compiled)]
+    private static partial Regex HeaderWordRegex();
+
+    // "2 upgrades available." / "2 dostupných aktualizací."
+    [GeneratedRegex(@"^\d+ \S+(?: \S+)*\.$", RegexOptions.Compiled)]
+    private static partial Regex SummaryLineRegex();
 
     [GeneratedRegex(@"^-{20,}$", RegexOptions.Compiled)]
     private static partial Regex SeparatorLineRegex();
@@ -67,6 +71,31 @@ public static partial class WingetOutputParser
         return false;
     }
 
+    // Documented winget return codes meaning "nothing to upgrade".
+    private const int NoPackagesFoundExitCode = unchecked((int)0x8A150014);
+    private const int NoApplicableUpdateExitCode = unchecked((int)0x8A15002B);
+
+    /// <summary>
+    /// Parses the output of <c>winget upgrade</c> and refuses to report an empty list when winget itself failed.
+    /// </summary>
+    public static IReadOnlyList<WingetPackage> ParseUpgradeResult(string rawOutput, string rawError, int exitCode)
+    {
+        var packages = ParseUpgradeList(rawOutput);
+        if (packages.Count > 0 ||
+            exitCode is 0 or NoPackagesFoundExitCode or NoApplicableUpdateExitCode)
+        {
+            return packages;
+        }
+
+        string? detail = (rawError + "\n" + rawOutput)
+            .Split('\n')
+            .Select(SanitizeLine)
+            .FirstOrDefault(line => !IsNoisyProgressLine(line));
+        throw new InvalidOperationException(
+            $"Kontrola aktualizací přes winget selhala (kód 0x{exitCode:X8}). {detail?.Trim()}".TrimEnd());
+    }
+
+    /// <exception cref="InvalidOperationException">Winget printed a table that could not be read.</exception>
     public static IReadOnlyList<WingetPackage> ParseUpgradeList(string rawOutput)
     {
         var results = new List<WingetPackage>();
@@ -96,18 +125,17 @@ public static partial class WingetOutputParser
             return results;
         }
 
-        string headerLine = lines[separatorIndex - 1];
-        var headerMatches = HeaderColumnRegex().Matches(headerLine);
-        if (headerMatches.Count < 4)
+        var columns = FindColumnStarts(lines, separatorIndex);
+        if (columns.Count < 4)
         {
-            return results;
+            throw UnreadableTable();
         }
 
-        int nameStart = headerMatches[0].Index;
-        int idStart = headerMatches[1].Index;
-        int versionStart = headerMatches[2].Index;
-        int availableStart = headerMatches[3].Index;
-        int? sourceStart = headerMatches.Count >= 5 ? headerMatches[4].Index : null;
+        int nameStart = columns[0];
+        int idStart = columns[1];
+        int versionStart = columns[2];
+        int availableStart = columns[3];
+        int? sourceStart = columns.Count >= 5 ? columns[4] : null;
 
         for (int i = separatorIndex + 1; i < lines.Count; i++)
         {
@@ -169,9 +197,11 @@ public static partial class WingetOutputParser
                 Source: source));
         }
 
-        return results;
+        // A winget table always has at least one row; an empty result must never look like "up to date".
+        return results.Count > 0 ? results : throw UnreadableTable();
     }
 
+    /// <exception cref="InvalidOperationException">Winget printed a table that could not be read.</exception>
     public static IReadOnlyList<WingetPin> ParsePinList(string rawOutput)
     {
         var results = new List<WingetPin>();
@@ -200,19 +230,18 @@ public static partial class WingetOutputParser
             return results;
         }
 
-        string headerLine = lines[separatorIndex - 1];
-        var headerMatches = HeaderColumnRegex().Matches(headerLine);
-        if (headerMatches.Count < 4)
+        var columns = FindColumnStarts(lines, separatorIndex);
+        if (columns.Count < 4)
         {
-            return results;
+            throw UnreadableTable();
         }
 
-        int nameStart = headerMatches[0].Index;
-        int idStart = headerMatches[1].Index;
-        int versionStart = headerMatches[2].Index;
-        int sourceStart = headerMatches[3].Index;
-        int? pinTypeStart = headerMatches.Count >= 5 ? headerMatches[4].Index : null;
-        int? pinnedVersionStart = headerMatches.Count >= 6 ? headerMatches[5].Index : null;
+        int nameStart = columns[0];
+        int idStart = columns[1];
+        int versionStart = columns[2];
+        int sourceStart = columns[3];
+        int? pinTypeStart = columns.Count >= 5 ? columns[4] : null;
+        int? pinnedVersionStart = columns.Count >= 6 ? columns[5] : null;
 
         for (int i = separatorIndex + 1; i < lines.Count; i++)
         {
@@ -264,7 +293,41 @@ public static partial class WingetOutputParser
                 PinType: string.IsNullOrWhiteSpace(pinType) ? "Pinning" : pinType));
         }
 
-        return results;
+        // A winget table always has at least one row; an empty result must never look like "up to date".
+        return results.Count > 0 ? results : throw UnreadableTable();
+    }
+
+    private static InvalidOperationException UnreadableTable() =>
+        new("Výstup programu winget se nepodařilo přečíst. Seznam není úplný, ověř ho příkazem „winget upgrade“.");
+
+    /// <summary>
+    /// Finds where the table columns start. Winget separates columns by a single space when all values are short
+    /// ("Version Available Source"), but localized headers may contain a space too ("K dispozici").
+    /// Two or more spaces always start a column; after a single space the rows below decide.
+    /// </summary>
+    private static List<int> FindColumnStarts(List<string> lines, int separatorIndex)
+    {
+        string header = lines[separatorIndex - 1];
+        var words = HeaderWordRegex().Matches(header).Select(m => m.Index).ToList();
+        if (words.Count == 0)
+        {
+            return [];
+        }
+
+        // Skip summary lines such as "2 upgrades available.", which end before the third header word.
+        int minLength = words[Math.Min(2, words.Count - 1)];
+        var rows = lines
+            .Skip(separatorIndex + 1)
+            .TakeWhile(line => !string.IsNullOrWhiteSpace(line) && !SeparatorLineRegex().IsMatch(line.Trim()))
+            .TakeWhile(line => line.Length > minLength && !SummaryLineRegex().IsMatch(line))
+            .ToList();
+
+        return words
+            .Where(start =>
+                start < 2 ||
+                header[start - 2] == ' ' ||
+                (rows.Count > 0 && rows.All(row => row.Length < start || row[start - 1] == ' ')))
+            .ToList();
     }
 
     private static string SafeSlice(string line, int startIndex, int endIndex)

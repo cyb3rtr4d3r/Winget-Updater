@@ -4,6 +4,12 @@ Všechny významné změny v projektu **Winget-Updater (WPF-UI / .NET 10)** jsou
 
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/) a projekt používá [Sémantické verzování](https://semver.org/lang/cs/).
 
+## [0.8.2] - 2026-12-28
+
+### Opraveno
+- **WPF-UI / Seznam aktualizací**: když měly všechny nabízené programy krátká čísla verzí, oddělil `winget` sloupce jedinou mezerou, aplikace tabulku nepřečetla a hlásila „Všechny aplikace jsou aktuální“. Sloupce se nově určují i podle řádků tabulky (EN i CZ záhlaví, také seznam připnutých).
+- **WPF-UI / Hlášení chyb**: nečitelný výstup nebo chyba programu `winget` se ukáže jako chyba kontroly, ne jako prázdný seznam.
+
 ## [0.8.1] - 2026-12-28
 
 ### Opraveno

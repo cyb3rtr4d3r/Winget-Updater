@@ -40,7 +40,8 @@ public sealed class WingetService : IWingetService
             onStdErr: line => errorBuilder.AppendLine(line),
             cancellationToken);
 
-        var parsedPackages = WingetOutputParser.ParseUpgradeList(outputBuilder.ToString());
+        var parsedPackages = WingetOutputParser.ParseUpgradeResult(
+            outputBuilder.ToString(), errorBuilder.ToString(), exitCode);
         var pins = await pinsTask;
         var pinById = pins
             .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
@@ -51,15 +52,6 @@ public sealed class WingetService : IWingetService
                 ? pkg with { IsPinned = true, PinType = pin.PinType }
                 : pkg)
             .ToList();
-
-        if (packages.Count == 0 && exitCode != 0 && errorBuilder.Length > 0)
-        {
-            var errText = WingetOutputParser.SanitizeLine(errorBuilder.ToString());
-            if (!string.IsNullOrWhiteSpace(errText))
-            {
-                onLog?.Invoke($"[winget] {errText}");
-            }
-        }
 
         int pinnedCount = packages.Count(p => p.IsPinned);
         onLog?.Invoke(pinnedCount > 0

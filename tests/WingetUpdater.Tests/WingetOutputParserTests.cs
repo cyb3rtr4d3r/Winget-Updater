@@ -216,4 +216,24 @@ public class WingetOutputParserTests
         Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParseUpgradeList(sample));
         Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParsePinList(sample));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(unchecked((int)0x8A150014))]
+    [InlineData(unchecked((int)0x8A15002B))]
+    public void ParseUpgradeResult_NothingToUpgrade_ReturnsEmptyList(int exitCode)
+    {
+        Assert.Empty(WingetOutputParser.ParseUpgradeResult(
+            "No installed package found matching input criteria.", string.Empty, exitCode));
+    }
+
+    [Fact]
+    public void ParseUpgradeResult_WingetFailed_ThrowsWithCodeAndReason()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => WingetOutputParser.ParseUpgradeResult(
+            "  -\r\nFailed to open the source.\r\n", string.Empty, unchecked((int)0x8A150045)));
+
+        Assert.Contains("0x8A150045", ex.Message);
+        Assert.Contains("Failed to open the source.", ex.Message);
+    }
 }
