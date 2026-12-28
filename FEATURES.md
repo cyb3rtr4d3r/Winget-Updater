@@ -45,7 +45,7 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   - WPF-UI: `Path.Combine(AppContext.BaseDirectory, "settings-wpf.json")`
   - Tauri v2: `current_exe().parent().join("settings-tauri.json")`
 - **Fallback (jen pokud složka `.exe` není zapisovatelná):** `%LOCALAPPDATA%\Winget-Updater\settings-wpf.json` resp. `settings-tauri.json`.
-- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown`, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*, `accentSource` *(jen WPF: `"app"` | `"windows"`)*, `backupMode` *(jen WPF: `"auto"` | `"external"` | `"off"`)*, `backupMaxAgeDays` *(jen WPF: `1..30`)*, `autoUpdateApp` *(jen WPF: `bool`)*.
+- **Jednotné camelCase JSON klíče:** `useSilent`, `acceptPackageAgreements`, `includeUnknown` *(jen Tauri; WPF od v0.9.0 ignoruje)*, `showPinned`, `themePreference`, `windowWidth`, `windowHeight`, `windowLeft`, `windowTop`, `isWindowMaximized`, `sortColumn`, `sortDescending`, `securityAgentConfig` *(jen WPF)*, `securityAgentMode` *(jen WPF: `"auto"` | `"file"` | `"off"`)*, `accentSource` *(jen WPF: `"app"` | `"windows"`)*, `backupMode` *(jen WPF: `"auto"` | `"external"` | `"off"`)*, `backupMaxAgeDays` *(jen WPF: `1..30`)*, `autoUpdateApp` *(jen WPF: `bool`)*.
 
 ---
 
@@ -116,10 +116,18 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
   "bitlocker": [{"mount": "C:", "protection": "Off"}],
   "rdp": {"enabled": true, "nla": true},
   "smb1": false,
-  "outdatedCount": 4,
+  "outdated": [
+    {"id": "Example.App", "name": "Example App", "current": "1.0", "available": "1.1", "versionKnown": true},
+    {"id": "Example.Tool", "name": "Example Tool", "current": "Unknown", "available": "2.0", "versionKnown": false}
+  ],
+  "outdatedCount": 1,
+  "unknownCount": 1,
+  "outdatedCheckedAt": "2026-12-20T18:00:08Z",
   "collectErrors": 0
 }
 ```
+
+**Programy (od v0.9.0, schema zůstává 1):** `outdated` nejvýš 200 položek, `null` = nezjištěno, `[]` = nic k aktualizaci, chybějící klíč = starší skript auditu (aplikace ukáže jen `outdatedCount`). `outdatedCount` počítá jen programy se známou verzí, `unknownCount` ostatní. `outdatedCheckedAt` je čas posledního úspěšného dotazu na `winget`, ne běhu auditu.
 
 ---
 
@@ -171,3 +179,14 @@ Legenda: `✅` Hotovo • `🚧` Rozpracováno • `⬜` Čeká na implementaci
 | F7.5 | O aplikaci | Položka pod Nastavením: ikona, název, verze, krátké SHA commitu, režim (nainstalovaná/přenosná), verze .NET a Windows, stav samoaktualizace, vložený `CHANGELOG.md` („Co je nového“), odkaz na GitHub, tlačítko „Otevřít složku s daty“, knihovny a licence | ✅ | — *(jen WPF)* |
 | F7.6 | Stav zálohování | Karta „Zálohování“ na Přehledu (zdroj za `IBackupStatusSource`, výchozí `VeeamEventLogBackupSource` přes `EventLogReader` mimo UI vlákno, max 500 událostí, 190/110/191, upozornění počítáno jako dokončená s důvodem za `Job details:` max 200 znaků bez zápisu do logu), obnova každých 15 min, nezávisí na `gui.json` | ✅ | — *(jen WPF)* |
 | F7.7 | Zálohování v Nastavení | Klíče `backupMode` (`"auto"` / `"external"` / `"off"`, výchozí `"auto"`) a `backupMaxAgeDays` (1–30, výchozí 3) v `settings-wpf.json` | ✅ | — *(jen WPF)* |
+
+---
+
+## Fáze 8 — Jednotné nálezy (v0.9.0) *(jen WPF)*
+
+| ID | Funkce | Specifikace | WPF-UI | Tauri v2 |
+|---|---|---|---|---|
+| F8.1 | Nález s názvy | Prvních 5 programů s verzemi, zbytek „a další N“, zdroj a čas údaje. Starší skript auditu: jen počet a vysvětlení | ✅ | — *(jen WPF)* |
+| F8.2 | Neznámé verze | `current` = `Unknown` nebo prázdné; `< 1.2.3` je známá. Vlastní skupina na konci seznamu, bez předvýběru, mimo odznak, nález i hromadnou aktualizaci; v Nálezech samostatný řádek | ✅ | — *(jen WPF)* |
+| F8.3 | Jeden zdroj pravdy | Novější z `winget-check.json` (`checkedAt`) a `outdatedCheckedAt`; údaj z budoucnosti (víc než 1 h) se ignoruje. Bez připnutých a právě aktualizovaných programů | ✅ | — *(jen WPF)* |
+| F8.4 | Automatické připojení auditu | `HKLM\SOFTWARE\Winget-Updater`, hodnota `SecurityAgentConfig` (64bitový pohled) = místní cesta `X:\…` ke `gui.json`; UNC a síťové jednotky se odmítnou. `securityAgentMode`: chybí-li, platí `file` s vyplněnou cestou, jinak `auto` | ✅ | — *(jen WPF)* |

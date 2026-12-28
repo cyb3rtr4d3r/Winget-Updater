@@ -138,6 +138,12 @@
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding SourceText}"
+                                               Visibility="{Binding HasSource, Converter={StaticResource BoolToVis}}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
                                     <TextBlock Text="{Binding ActionText}"
                                                FontSize="12.5"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -158,6 +164,20 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- Programs with unknown installed version: shown, but not a finding -->
+            <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16,12"
+                    Margin="0,4,0,8"
+                    Visibility="{Binding HasUnknownVersions, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding UnknownVersionsText}"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </Border>
 
             <!-- Unknown Items Row (F7.4) -->
             <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"

@@ -195,7 +195,7 @@
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                    HorizontalAlignment="Center" />
-                        <TextBlock Text="Vyberte konfigurační soubor gui.json pro zobrazení stavu zabezpečení zařízení a spouštění auditu."
+                        <TextBlock Text="Po instalaci auditu zařízení se panel připojí sám, pokud je v Nastavení zvoleno Automaticky. Jinak vyberte konfigurační soubor gui.json."
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"

@@ -33,8 +33,9 @@ public sealed class SettingsService : ISettingsService
                 ? Path.Combine(AppContext.BaseDirectory, SettingsFileName)
                 : settingsFilePath;
 
+            // An explicit path without a fallback never touches the user's own data.
             _fallbackSettingsFilePath = string.IsNullOrWhiteSpace(fallbackSettingsFilePath)
-                ? Path.Combine(AppDataPaths.LocalAppDataFolder, SettingsFileName)
+                ? SettingsFilePath
                 : fallbackSettingsFilePath;
         }
     }

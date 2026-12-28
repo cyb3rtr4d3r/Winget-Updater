@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -30,11 +31,16 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
 
+        var settingsService = new SettingsService();
+        string dataFolder = Path.GetDirectoryName(settingsService.SettingsFilePath) ?? AppContext.BaseDirectory;
+
         _viewModel = new MainViewModel(
             new WingetService(),
-            new SettingsService(),
+            settingsService,
             auditLogService: new AuditLogService(),
-            securityStatusService: new SecurityStatusService());
+            securityStatusService: new SecurityStatusService(),
+            wingetCheckStore: new WingetCheckStore(Path.Combine(dataFolder, WingetCheckStore.FileName)),
+            automaticConfigPathProvider: AutomaticConfigLocator.Find);
 
         DataContext = _viewModel;
 
@@ -297,7 +303,7 @@ public partial class MainWindow : FluentWindow
     {
         try
         {
-            if (_viewModel.Security.IsConfigured && !_viewModel.Security.IsLoading && !_viewModel.Security.IsAuditRunning)
+            if ((_viewModel.Security.IsConfigured || _viewModel.Security.IsAutomaticMode) && !_viewModel.Security.IsLoading && !_viewModel.Security.IsAuditRunning)
             {
                 await _viewModel.Security.RefreshAsync();
             }

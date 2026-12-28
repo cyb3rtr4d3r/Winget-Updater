@@ -126,6 +126,7 @@ public sealed partial class HomeViewModel : ObservableObject
 
             return count switch
             {
+                0 when _main.SelectableCount > 0 => "Žádné aktualizace k instalaci",
                 0 => "Všechny aplikace jsou aktuální",
                 1 => "1 aktualizace k instalaci",
                 <= 4 => $"{count} aktualizace k instalaci",
@@ -157,7 +158,12 @@ public sealed partial class HomeViewModel : ObservableObject
                 ? $"Zkontrolováno {SecurityViewModel.FormatAge(checkedAt, _utcNowProvider())}."
                 : "Ještě nezkontrolováno.";
 
-            var remaining = _main.Packages.Where(p => p.Status != PackageUpgradeStatus.Succeeded).ToList();
+            if (_main.UnknownVersionCount > 0)
+            {
+                checkedPart = $"Neznámá nainstalovaná verze: {_main.UnknownVersionCount}. {checkedPart}";
+            }
+
+            var remaining = _main.Packages.Where(p => p.IsVersionKnown && !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded).ToList();
             if (remaining.Count == 0)
             {
                 return checkedPart;
@@ -177,7 +183,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool CanUpgradeAllFromHome =>
         !_main.IsLoading
         && !_main.IsUpdating
-        && _main.Packages.Any(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded);
+        && _main.Packages.Any(p => p.IsVersionKnown && !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded);
 
     public string AuditHeadline => _security.AuditHeadlineText;
 
@@ -560,6 +566,8 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         if (e.PropertyName is nameof(MainViewModel.TotalCount)
             or nameof(MainViewModel.RemainingCount)
+            or nameof(MainViewModel.SelectableCount)
+            or nameof(MainViewModel.UnknownVersionCount)
             or nameof(MainViewModel.SelectedCount)
             or nameof(MainViewModel.PinnedCount)
             or nameof(MainViewModel.IsLoading)

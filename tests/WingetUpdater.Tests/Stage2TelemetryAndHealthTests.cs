@@ -56,7 +56,7 @@ public class Stage2TelemetryAndHealthTests : IDisposable
 
     private sealed class StubWinget : IWingetService
     {
-        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(bool includeUnknown, Action<string>? onLog = null, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(Action<string>? onLog = null, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<WingetPackage>>([]);
         public Task<PackageUpgradeResult> UpgradePackageAsync(WingetPackage package, UpgradeOptions options, Action<string> onLog, CancellationToken cancellationToken = default)
             => Task.FromResult(new PackageUpgradeResult(true, 0));

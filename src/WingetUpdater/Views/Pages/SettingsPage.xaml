@@ -41,11 +41,6 @@
                               IsEnabled="{Binding CanInteractWithList}"
                               Margin="0,0,0,8" />
 
-                    <CheckBox Content="Zahrnout neznámé verze (--include-unknown)"
-                              IsChecked="{Binding IncludeUnknown}"
-                              IsEnabled="{Binding CanInteractWithList}"
-                              Margin="0,0,0,8" />
-
                     <CheckBox Content="{Binding ShowPinnedLabel}"
                               IsChecked="{Binding ShowPinned}"
                               IsEnabled="{Binding CanInteractWithList}" />
@@ -130,7 +125,12 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                             <TextBlock Text="Konfigurace auditu (gui.json)" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Security.ConfigModeText}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Security.ConfigFileDisplay}"
+                                       Visibility="{Binding Security.IsConfigured, Converter={StaticResource BoolToVis}}"
                                        FontFamily="Cascadia Mono, Consolas"
                                        FontSize="11.5"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -139,13 +139,18 @@
                                        Margin="0,2,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:Button Content="Automaticky"
+                                       Command="{Binding Security.UseAutomaticConfigCommand}"
+                                       Visibility="{Binding Security.CanUseAutomaticMode, Converter={StaticResource BoolToVis}}"
+                                       Padding="12,6"
+                                       Margin="0,0,8,0" />
                             <ui:Button Content="Vybrat soubor"
                                        Click="BrowseConfigButton_Click"
                                        Padding="12,6"
                                        Margin="0,0,8,0" />
                             <ui:Button Content="Odpojit"
                                        Click="ClearConfigButton_Click"
-                                       Visibility="{Binding Security.IsConfigured, Converter={StaticResource BoolToVis}}"
+                                       Visibility="{Binding Security.CanDisconnect, Converter={StaticResource BoolToVis}}"
                                        Appearance="Secondary"
                                        Padding="12,6" />
                         </StackPanel>

@@ -16,7 +16,6 @@ public class MainViewModelTests
         public List<string> UnpinnedIds { get; } = [];
 
         public Task<IReadOnlyList<WingetPackage>> GetAvailableUpgradesAsync(
-            bool includeUnknown,
             Action<string>? onLog = null,
             CancellationToken cancellationToken = default)
         {
@@ -203,8 +202,7 @@ public class MainViewModelTests
             Stored = new AppSettings
             {
                 UseSilent = false,
-                AcceptPackageAgreements = false,
-                IncludeUnknown = true
+                AcceptPackageAgreements = false
             }
         };
 
@@ -212,7 +210,6 @@ public class MainViewModelTests
 
         Assert.False(vm.UseSilent);
         Assert.False(vm.AcceptPackageAgreements);
-        Assert.True(vm.IncludeUnknown);
         Assert.Equal(0, settings.SaveCount);
 
         vm.UseSilent = true;

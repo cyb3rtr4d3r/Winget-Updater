@@ -80,10 +80,6 @@
                                           IsChecked="{Binding AcceptPackageAgreements}"
                                           IsEnabled="{Binding CanInteractWithList}"
                                           Margin="0,0,0,8" />
-                                <CheckBox Content="Zahrnout neznámé verze (--include-unknown)"
-                                          IsChecked="{Binding IncludeUnknown}"
-                                          IsEnabled="{Binding CanInteractWithList}"
-                                          Margin="0,0,0,8" />
                                 <CheckBox Content="{Binding ShowPinnedLabel}"
                                           IsChecked="{Binding ShowPinned}"
                                           IsEnabled="{Binding CanInteractWithList}"
@@ -251,7 +247,27 @@
                           Background="Transparent"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingPanel.ScrollUnit="Pixel">
+                    <ListView.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="GroupHeader"
+                                               Text="{Binding Name}"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Margin="14,14,14,4" />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Name}" Value="">
+                                            <Setter TargetName="GroupHeader" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListView.GroupStyle>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />

@@ -19,11 +19,11 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IWingetService _wingetService;
     private readonly AppSettingsStore _settingsStore;
     private readonly IAuditLogService _auditLogService;
+    private readonly IWingetCheckStore? _wingetCheckStore;
     private readonly Action<string> _copyToClipboard;
     private readonly Func<DateTimeOffset> _utcNowProvider;
     private readonly StringBuilder _logBuffer = new();
     private CancellationTokenSource? _activeCts;
-    private bool _suppressReloadOnOptionChange;
     private bool _suppressSettingsSave;
 
     public MainViewModel(
@@ -36,7 +36,9 @@ public sealed partial class MainViewModel : ObservableObject
         Func<DateTimeOffset>? utcNowProvider = null,
         ISystemMetricsService? systemMetricsService = null,
         IBackupStatusSource? backupStatusSource = null,
-        IAppUpdateService? appUpdateService = null)
+        IAppUpdateService? appUpdateService = null,
+        IWingetCheckStore? wingetCheckStore = null,
+        Func<string?>? automaticConfigPathProvider = null)
     {
         _wingetService = wingetService;
         var resolvedSettingsService = settingsService ?? new SettingsService();
@@ -44,6 +46,9 @@ public sealed partial class MainViewModel : ObservableObject
         _auditLogService = auditLogService ?? new AuditLogService();
         _copyToClipboard = copyToClipboard ?? Clipboard.SetText;
         _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+
+        _wingetCheckStore = wingetCheckStore;
+        _lastWingetCheck = wingetCheckStore?.Load();
 
         AppVersionText = ResolveAppVersion();
 
@@ -88,7 +93,10 @@ public sealed partial class MainViewModel : ObservableObject
             _settingsStore.Current.SecurityAgentConfig,
             OnSecurityConfigPathChanged,
             auditLogService: _auditLogService,
-            onAuditRecorded: () => History.Refresh());
+            onAuditRecorded: () => History.Refresh(),
+            mode: _settingsStore.Current.SecurityAgentMode,
+            automaticConfigPathProvider: automaticConfigPathProvider,
+            onAutomaticSelected: OnSecurityAutomaticSelected);
         Security.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SecurityViewModel.IsConfigured))
@@ -105,18 +113,16 @@ public sealed partial class MainViewModel : ObservableObject
 
         FilteredPackagesView = CollectionViewSource.GetDefaultView(Packages);
         FilteredPackagesView.Filter = FilterPackage;
+        FilteredPackagesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PackageItemViewModel.GroupName)));
 
         var initial = _settingsStore.Current;
-        _suppressReloadOnOptionChange = true;
         _suppressSettingsSave = true;
         UseSilent = initial.UseSilent;
         AcceptPackageAgreements = initial.AcceptPackageAgreements;
-        IncludeUnknown = initial.IncludeUnknown;
         ShowPinned = initial.ShowPinned;
         SortColumn = string.IsNullOrWhiteSpace(initial.SortColumn) ? "Name" : initial.SortColumn;
         SortDescending = initial.SortDescending;
         _suppressSettingsSave = false;
-        _suppressReloadOnOptionChange = false;
 
         ApplySort();
 
@@ -192,6 +198,10 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEmptyState))]
     private DateTimeOffset? _lastCheckedUtc;
 
+    /// <summary>Last successful winget check, also from an earlier run of the app.</summary>
+    [ObservableProperty]
+    private WingetCheck? _lastWingetCheck;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmptyState))]
     private bool _wasLastRefreshCancelled;
@@ -206,10 +216,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
     private bool _acceptPackageAgreements = true;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
-    private bool _includeUnknown;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveOptionsSummary))]
@@ -297,7 +303,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     public int TotalCount => Packages.Count;
 
-    public int RemainingCount => Packages.Count(p => p.Status != PackageUpgradeStatus.Succeeded);
+    /// <summary>Upgrades to install: without pinned programs and programs with an unknown installed version.</summary>
+    public int RemainingCount => Packages.Count(p => p.IsVersionKnown && !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded);
+
+    public int SelectableCount => Packages.Count(p => p.Status != PackageUpgradeStatus.Succeeded);
+
+    public int UnknownVersionCount => Packages.Count(p => !p.IsVersionKnown && p.Status != PackageUpgradeStatus.Succeeded);
 
     public bool HasUpdatesBadge => RemainingCount > 0;
 
@@ -309,7 +320,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
-            var eligible = Packages.Where(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded).ToList();
+            var eligible = Packages.Where(p => p.IsVersionKnown && !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded).ToList();
             if (eligible.Count == 0)
             {
                 return false;
@@ -336,7 +347,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string SelectionSummaryText => $"Vybráno {SelectedCount} z {RemainingCount}";
+    public string SelectionSummaryText => $"Vybráno {SelectedCount} z {SelectableCount}";
 
     public string ActiveOptionsSummary
     {
@@ -351,11 +362,6 @@ public sealed partial class MainViewModel : ObservableObject
             if (AcceptPackageAgreements)
             {
                 parts.Add("licence přijaty");
-            }
-
-            if (IncludeUnknown)
-            {
-                parts.Add("neznámé verze");
             }
 
             if (!ShowPinned && PinnedCount > 0)
@@ -390,7 +396,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
-            if (RemainingCount == 0)
+            if (SelectableCount == 0)
             {
                 return "Aktualizovat";
             }
@@ -400,7 +406,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return "Vyberte balíčky";
             }
 
-            return SelectedCount == RemainingCount
+            return SelectedCount == RemainingCount && Packages.All(p => !p.IsSelected || (p.IsVersionKnown && !p.IsPinned))
                 ? $"Aktualizovat vše ({RemainingCount})"
                 : $"Aktualizovat vybrané ({SelectedCount})";
         }
@@ -426,6 +432,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        DeselectAll();
         SelectAll();
         if (CanStartUpgrade)
         {
@@ -463,15 +470,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnAcceptPackageAgreementsChanged(bool value) => PersistOptions();
 
-    partial void OnIncludeUnknownChanged(bool value)
-    {
-        PersistOptions();
-        if (!_suppressReloadOnOptionChange && !IsBusy)
-        {
-            _ = RefreshAsync();
-        }
-    }
-
     partial void OnShowPinnedChanged(bool value)
     {
         PersistOptions();
@@ -493,6 +491,10 @@ public sealed partial class MainViewModel : ObservableObject
         using (FilteredPackagesView.DeferRefresh())
         {
             FilteredPackagesView.SortDescriptions.Clear();
+
+            // Programs without a known version always come last, in their own group.
+            FilteredPackagesView.SortDescriptions.Add(
+                new SortDescription(nameof(PackageItemViewModel.IsVersionKnown), ListSortDirection.Descending));
             var direction = SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
             FilteredPackagesView.SortDescriptions.Add(new SortDescription(SortColumn, direction));
 
@@ -515,7 +517,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             UseSilent = UseSilent,
             AcceptPackageAgreements = AcceptPackageAgreements,
-            IncludeUnknown = IncludeUnknown,
             ShowPinned = ShowPinned,
             SortColumn = SortColumn,
             SortDescending = SortDescending
@@ -594,6 +595,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(RemainingCount));
+        OnPropertyChanged(nameof(SelectableCount));
+        OnPropertyChanged(nameof(UnknownVersionCount));
         OnPropertyChanged(nameof(HasUpdatesBadge));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(PinnedCount));
@@ -654,7 +657,6 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var list = await _wingetService.GetAvailableUpgradesAsync(
-                IncludeUnknown,
                 onLog: AppendLog,
                 cancellationToken: _activeCts.Token);
 
@@ -666,14 +668,23 @@ public sealed partial class MainViewModel : ObservableObject
 
             FilteredPackagesView.Refresh();
             LastCheckedUtc = _utcNowProvider();
+            SaveWingetCheck(new WingetCheck
+            {
+                CheckedAt = LastCheckedUtc.Value,
+                Packages = list
+                    .Select(p => new WingetCheckItem(p.Id, p.Name, p.CurrentVersion, p.AvailableVersion, p.IsPinned))
+                    .ToList()
+            });
             History.RefreshRetryAvailability();
 
-            StatusMessage = list.Count switch
+            int count = RemainingCount;
+            StatusMessage = count switch
             {
+                0 when list.Count > 0 => "Žádné aktualizace k instalaci.",
                 0 => "Všechny sledované aplikace jsou aktuální.",
                 1 => "Nalezena 1 dostupná aktualizace.",
-                <= 4 => $"Nalezeny {list.Count} dostupné aktualizace.",
-                _ => $"Nalezeno {list.Count} dostupných aktualizací."
+                <= 4 => $"Nalezeny {count} dostupné aktualizace.",
+                _ => $"Nalezeno {count} dostupných aktualizací."
             };
         }
         catch (OperationCanceledException)
@@ -705,7 +716,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        foreach (var item in Packages.Where(p => !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded))
+        foreach (var item in Packages.Where(p => p.IsVersionKnown && !p.IsPinned && p.Status != PackageUpgradeStatus.Succeeded))
         {
             item.IsSelected = true;
         }
@@ -773,7 +784,8 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 item.IsPinned = willPin;
                 item.PinType = willPin ? "Pinning" : null;
-                item.IsSelected = !willPin;
+                item.IsSelected = !willPin && item.IsVersionKnown;
+                UpdateWingetCheck(item.Id, p => p with { IsPinned = willPin });
                 StatusMessage = willPin
                     ? $"{item.Name} bylo připnuto (vynecháno z hromadných aktualizací)."
                     : $"Připnutí u {item.Name} bylo odebráno.";
@@ -885,8 +897,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var options = new UpgradeOptions(
             Silent: UseSilent,
-            AcceptPackageAgreements: AcceptPackageAgreements,
-            IncludeUnknown: IncludeUnknown);
+            AcceptPackageAgreements: AcceptPackageAgreements);
 
         _activeCts?.Dispose();
         _activeCts = new CancellationTokenSource();
@@ -928,6 +939,7 @@ public sealed partial class MainViewModel : ObservableObject
                         item.Status = PackageUpgradeStatus.Succeeded;
                         item.IsSelected = false;
                         SucceededCount++;
+                        UpdateWingetCheck(item.Id, p => p with { UpgradedAt = _utcNowProvider() });
                         RecordAudit(item, "upgrade", "succeeded", result.ExitCode, stopwatch.ElapsedMilliseconds);
                     }
                     else
@@ -1054,7 +1066,31 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnSecurityConfigPathChanged(string? path)
     {
-        _settingsStore.Update(s => s with { SecurityAgentConfig = path });
+        _settingsStore.Update(s => s with
+        {
+            SecurityAgentConfig = path,
+            SecurityAgentMode = path is null ? "off" : "file"
+        });
         OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
+    }
+
+    private void OnSecurityAutomaticSelected()
+    {
+        _settingsStore.Update(s => s with { SecurityAgentConfig = null, SecurityAgentMode = "auto" });
+        OnPropertyChanged(nameof(ShowPostUpgradeAuditOffer));
+    }
+
+    private void UpdateWingetCheck(string packageId, Func<WingetCheckItem, WingetCheckItem> change)
+    {
+        if (LastWingetCheck is not null)
+        {
+            SaveWingetCheck(LastWingetCheck.WithPackage(packageId, change));
+        }
+    }
+
+    private void SaveWingetCheck(WingetCheck check)
+    {
+        LastWingetCheck = check;
+        _wingetCheckStore?.Save(check);
     }
 }

@@ -32,7 +32,6 @@ public class SettingsServiceTests : IDisposable
 
         Assert.True(loaded.UseSilent);
         Assert.True(loaded.AcceptPackageAgreements);
-        Assert.False(loaded.IncludeUnknown);
         Assert.Equal("System", loaded.ThemePreference);
         Assert.Equal("Name", loaded.SortColumn);
         Assert.False(loaded.SortDescending);
@@ -48,7 +47,7 @@ public class SettingsServiceTests : IDisposable
         {
             UseSilent = false,
             AcceptPackageAgreements = false,
-            IncludeUnknown = true,
+            SecurityAgentMode = "off",
             ThemePreference = "Light",
             WindowWidth = 1280,
             WindowHeight = 820,

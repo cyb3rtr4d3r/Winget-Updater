@@ -62,6 +62,7 @@ public sealed class AppSettingsStore
 
     private static AppSettings Normalize(AppSettings s) => s with
     {
+        SecurityAgentMode = AppSettings.NormalizeSecurityAgentMode(s.SecurityAgentMode, s.SecurityAgentConfig),
         AccentSource = AppSettings.NormalizeAccentSource(s.AccentSource),
         BackupMode = AppSettings.NormalizeBackupMode(s.BackupMode),
         BackupMaxAgeDays = AppSettings.NormalizeBackupMaxAgeDays(s.BackupMaxAgeDays)
