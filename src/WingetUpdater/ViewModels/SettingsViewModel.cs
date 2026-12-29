@@ -330,6 +330,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         return _appUpdateService.TryScheduleApplyOnExit(_isAnyWorkRunning);
     }
 
+    /// <summary>Replaces the version while the window is hidden. On success the caller must close the app.</summary>
+    public bool TryScheduleAppUpdateInBackground()
+    {
+        if (_appUpdateService is null || !HasReadyAppUpdate)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _appUpdateService.TryScheduleApplyAndRestart(_isAnyWorkRunning, [Program.BackgroundArgument]);
+        }
+        catch (Exception ex)
+        {
+            AppUpdateStatusText = SecurityStatusService.TruncateText(ex.Message) ?? "Aktualizaci se nepodařilo spustit.";
+            return false;
+        }
+    }
+
     public PortableImportResult ImportPortableData(string sourceDirectory, bool overwriteExisting)
     {
         var result = PortableDataImporter.Import(sourceDirectory, _targetDataDirectoryProvider(), overwriteExisting);

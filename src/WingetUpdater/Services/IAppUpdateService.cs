@@ -42,4 +42,10 @@ public interface IAppUpdateService
     /// Schedules the downloaded update to apply on exit without restarting, if ready and no work is running.
     /// </summary>
     bool TryScheduleApplyOnExit(Func<bool> isWorkRunning);
+
+    /// <summary>
+    /// Schedules the downloaded update to apply once the app exits and to start it again with <paramref name="restartArgs"/>.
+    /// The caller then closes the app normally.
+    /// </summary>
+    bool TryScheduleApplyAndRestart(Func<bool> isWorkRunning, string[] restartArgs);
 }

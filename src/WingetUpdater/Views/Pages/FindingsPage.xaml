@@ -149,6 +149,57 @@
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,0,0" />
+                                    <WrapPanel Visibility="{Binding HasRestartAction, Converter={StaticResource BoolToVis}}"
+                                               Margin="0,8,0,0">
+                                        <ui:Button Content="Restartovat teď"
+                                                   Command="{Binding DataContext.RestartNowCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,4" />
+                                        <ui:Button Content="Připomenout dnes ve 20:00"
+                                                   Command="{Binding DataContext.RemindTonightCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Visibility="{Binding DataContext.CanRemindTonight, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,4" />
+                                        <ui:Button Content="Připomenout zítra ve 20:00"
+                                                   Command="{Binding DataContext.RemindTomorrowCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Visibility="{Binding DataContext.CanRemind, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,4" />
+                                        <TextBlock Text="{Binding DataContext.RestartReminderText, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Visibility="{Binding DataContext.HasRestartReminder, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,4" />
+                                        <ui:Button Content="Zrušit připomenutí"
+                                                   Command="{Binding DataContext.CancelReminderCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Visibility="{Binding DataContext.HasRestartReminder, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   Appearance="Secondary"
+                                                   FontSize="12"
+                                                   Padding="10,3"
+                                                   Margin="0,0,6,4" />
+                                        <TextBlock Text="Připomenutí vyžaduje běh na pozadí (Nastavení)."
+                                                   Visibility="{Binding DataContext.ShowReminderNeedsBackground, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,4" />
+                                        <TextBlock Text="{Binding DataContext.RestartErrorText, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                   Visibility="{Binding DataContext.HasRestartError, RelativeSource={RelativeSource AncestorType=Page}, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource FindingImportantBrush}"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,4" />
+                                    </WrapPanel>
                                     <WrapPanel Margin="0,8,0,0">
                                         <TextBlock Text="Beru na vědomí na:"
                                                    FontSize="12"

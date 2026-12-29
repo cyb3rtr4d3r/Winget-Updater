@@ -460,6 +460,8 @@ public sealed class SelfUpdateTests : IDisposable
         }
 
         public bool TryScheduleApplyOnExit(Func<bool> isWorkRunning) => !isWorkRunning();
+
+        public bool TryScheduleApplyAndRestart(Func<bool> isWorkRunning, string[] restartArgs) => !isWorkRunning();
     }
 
     private sealed class InMemorySettingsService(AppSettings initial) : ISettingsService

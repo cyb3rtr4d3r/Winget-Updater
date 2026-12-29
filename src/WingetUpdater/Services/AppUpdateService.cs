@@ -198,7 +198,11 @@ public sealed class AppUpdateService : IAppUpdateService
         return true;
     }
 
-    public bool TryScheduleApplyOnExit(Func<bool> isWorkRunning)
+    public bool TryScheduleApplyOnExit(Func<bool> isWorkRunning) => TrySchedule(isWorkRunning, restartArgs: null);
+
+    public bool TryScheduleApplyAndRestart(Func<bool> isWorkRunning, string[] restartArgs) => TrySchedule(isWorkRunning, restartArgs);
+
+    private bool TrySchedule(Func<bool> isWorkRunning, string[]? restartArgs)
     {
         if (!IsInstalled || _updateManager is null || _downloadedAsset is null)
         {
@@ -210,7 +214,7 @@ public sealed class AppUpdateService : IAppUpdateService
             return false;
         }
 
-        _updateManager.WaitExitThenApplyUpdates(_downloadedAsset, silent: true, restart: false);
+        _updateManager.WaitExitThenApplyUpdates(_downloadedAsset, silent: true, restart: restartArgs is not null, restartArgs: restartArgs);
         return true;
     }
 

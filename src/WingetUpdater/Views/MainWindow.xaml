@@ -23,6 +23,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -138,9 +139,56 @@
             </StackPanel>
         </Border>
 
+        <!-- One-time offer to run in the background -->
+        <Border Grid.Row="3"
+                Visibility="{Binding Background.ShowOffer, Converter={StaticResource BoolToVis}}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Spouštět na pozadí po přihlášení?"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="Aplikace upozorní na nové nálezy, zálohy a aktualizace ikonou u hodin. Zavření okna ji pak jen skryje. Volbu změníte v Nastavení."
+                               FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Background.ErrorMessage}"
+                               Visibility="{Binding Background.HasError, Converter={StaticResource BoolToVis}}"
+                               FontSize="12"
+                               Foreground="{DynamicResource FindingImportantBrush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+                <ui:Button Grid.Column="1"
+                           Content="Zapnout"
+                           Command="{Binding Background.EnableCommand}"
+                           Appearance="Primary"
+                           Padding="12,4"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0" />
+                <ui:Button Grid.Column="2"
+                           Content="Ne"
+                           Command="{Binding Background.DeclineCommand}"
+                           Appearance="Secondary"
+                           Padding="12,4"
+                           FontSize="12"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
         <!-- NavigationView Shell -->
         <ui:NavigationView x:Name="RootNavigation"
-                           Grid.Row="3"
+                           Grid.Row="4"
                            IsBackButtonVisible="Collapsed"
                            IsPaneToggleVisible="True"
                            OpenPaneLength="200"

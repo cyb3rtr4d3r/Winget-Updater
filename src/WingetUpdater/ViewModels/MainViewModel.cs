@@ -39,7 +39,12 @@ public sealed partial class MainViewModel : ObservableObject
         IAppUpdateService? appUpdateService = null,
         IWingetCheckStore? wingetCheckStore = null,
         Func<string?>? automaticConfigPathProvider = null,
-        IFindingsStateStore? findingsStateStore = null)
+        IFindingsStateStore? findingsStateStore = null,
+        IAutoStartService? autoStartService = null,
+        IRestartService? restartService = null,
+        Func<string, bool>? confirm = null,
+        Func<DateTimeOffset?>? lastBootProvider = null,
+        TimeZoneInfo? timeZone = null)
     {
         _wingetService = wingetService;
         var resolvedSettingsService = settingsService ?? new SettingsService();
@@ -81,6 +86,8 @@ public sealed partial class MainViewModel : ObservableObject
                 About.SelfUpdateStatusText = Settings.AppUpdateStatusText;
             }
         };
+
+        Background = new BackgroundViewModel(_settingsStore, Settings.IsInstalledMode ? autoStartService : null);
 
         History = new HistoryViewModel(
             _auditLogService,
@@ -143,7 +150,16 @@ public sealed partial class MainViewModel : ObservableObject
             }
         };
 
-        Findings = new FindingsViewModel(this, Security, Home, _utcNowProvider, findingsStateStore);
+        Findings = new FindingsViewModel(
+            this,
+            Security,
+            Home,
+            _utcNowProvider,
+            findingsStateStore,
+            restartService,
+            confirm,
+            lastBootProvider,
+            timeZone);
         About = new AboutViewModel(
             AppVersionText,
             () => dataDir,
@@ -174,6 +190,8 @@ public sealed partial class MainViewModel : ObservableObject
     public HistoryViewModel History { get; }
 
     public SettingsViewModel Settings { get; }
+
+    public BackgroundViewModel Background { get; }
 
     public AboutViewModel About { get; }
 
